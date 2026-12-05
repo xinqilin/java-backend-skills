@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A Claude Code plugin marketplace (`xinqilin`) that ships one plugin, `java-backend`: deep expertise for Spring Boot + Spring Data JPA/Hibernate + MySQL/PostgreSQL (transactions and isolation, JPA performance, indexing, code/PR/test review, test generation). The plugin is Markdown (agents, skills) plus JSON manifests; there is no application code and no build. Depth over breadth: anything outside that stack (MyBatis, other databases, observability, GC tuning) is out of scope.
+A Claude Code plugin marketplace (`xinqilin`) that ships one plugin, `java-backend`: deep expertise for Spring Boot + Spring Data JPA/Hibernate + MySQL/PostgreSQL (transactions and isolation, JPA performance, indexing judged from the code that queries a table, code/PR/test review, test generation), plus the architecture decisions that meet the database: schema changes across rolling deploys, caching, outbound calls, and API contracts. Data access means JPA and raw SQL strings in any language. The plugin is Markdown (agents, skills) plus JSON manifests; there is no application code and no build. Depth over breadth: anything else (MyBatis and other ORMs, other databases, observability, GC tuning) is out of scope, and architecture topics cover only where they touch the database, a transaction, or a service boundary.
 
 ## Architecture
 

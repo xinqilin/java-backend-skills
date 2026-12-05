@@ -9,7 +9,7 @@
 
 ## Deep, not broad
 
-The plugin covers one stack and goes deep on it: Spring Boot 4.2 (with 3.x differences noted), Spring Data JPA / Hibernate 7, MySQL 9.7 LTS (with 8.4 differences noted), and PostgreSQL 19. Every behavioral claim in it was checked against vendor documentation or source code, and each reference file lists its sources.
+The plugin covers one stack and goes deep on it: Spring Boot 4.2 (with 3.x differences noted), Spring Data JPA / Hibernate 7, MySQL 9.7 LTS (with 8.4 differences noted), and PostgreSQL 19. Around that stack it covers the architecture decisions that meet the database: schema changes during rolling deploys, caches, calls to other services, and API contracts. Every behavioral claim in it was checked against vendor documentation or source code, and each reference file lists its sources.
 
 What it catches that a generic review usually misses:
 
@@ -18,6 +18,7 @@ What it catches that a generic review usually misses:
 - **Version-dependent JPA behavior**: a collection fetch join with `Pageable` pages in memory before Hibernate 7.4 and in the database from 7.4 on (MySQL, PostgreSQL). `IDENTITY` ids silently disable batch inserts.
 - **Index design**: equality columns first and the range or sort column last, not "most selective first". It also knows the MySQL type-conversion trap and online DDL metadata locks.
 - **Indexes judged against the code that queries them**: `/java-backend:review-indexes` lists every statement a table receives (derived methods, `@Query`, Specifications, SQL strings, and the SQL Hibernate issues on its own), shows which index serves each, and proposes the smallest set that covers them. It knows that `findByEmailIgnoreCase` generates `UPPER(email)`, and that a `FOR UPDATE` without a usable index makes InnoDB lock every row it scans.
+- **Changes that break production, not tests**: renaming a column in one migration while the old version still runs, `@CacheEvict` inside a transaction that lets the old value back into the cache (and Spring Boot's Redis cache never expires it by default), HTTP clients with no timeout, and `@Retryable` left retrying every exception.
 - **Spring Boot 4 tests**: `@MockitoBean` instead of the removed `@MockBean`, moved test-slice packages, Testcontainers 2, and concurrency tests that actually prove something.
 
 ## Install
@@ -70,13 +71,13 @@ You can also just ask ("review this service", "why is this query slow?"); the kn
 
 ## How it works
 
-Each review command runs in a read-only helper agent that starts with the relevant knowledge already loaded: transactions and isolation, JPA/Hibernate, SQL performance, testing, and Spring Boot version differences. Before giving advice, it reads your `pom.xml` or `build.gradle` and `application.yml`, so the advice matches your Spring Boot, Hibernate, and database versions.
+Each review command runs in a read-only helper agent that starts with the relevant knowledge already loaded: transactions and isolation, JPA/Hibernate, SQL performance, schema changes, caching, outbound calls and API design, testing, and Spring Boot version differences. Before giving advice, it reads your `pom.xml` or `build.gradle` and `application.yml`, so the advice matches your Spring Boot, Hibernate, and database versions.
 
 Picture explainers of the core ideas, in English and Traditional Chinese: **https://xinqilin.github.io/java-backend-skills/**
 
 ## Evals
 
-`plugins/java-backend/evals/` contains six cases (lost update on MySQL, write skew on PostgreSQL, fetch join pagination, IDENTITY batching, composite index order, Spring Boot 4 tests). Each runs with the plugin and against a no-plugin baseline:
+`plugins/java-backend/evals/` contains eleven cases (lost update on MySQL, write skew on PostgreSQL, fetch join pagination, IDENTITY batching, composite index order, Spring Boot 4 tests, an index audit of a repository, a locking read without an index, covering versus lookups back to the table, a cache eviction inside a transaction, and a column rename during a rolling deploy). Each runs with the plugin and against a no-plugin baseline:
 
 ```bash
 claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 15 --no-publish

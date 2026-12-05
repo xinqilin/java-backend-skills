@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0
+
+### Added
+
+- `backend-architecture`, a knowledge skill preloaded by `code-reviewer` and `data-architect`, on the decisions around the database:
+  - Schema changes across rolling deploys: expand and contract, what breaks the version still running (renames, drops, `NOT NULL` without a default), batched backfills, partitioning and retention, soft delete and unique constraints.
+  - Caching: evict after the commit, transaction-aware cache managers, and Spring Boot's Redis cache defaults (no TTL, cached nulls, a writer that doesn't lock, so `sync = true` doesn't serialize loads).
+  - Outbound calls: no remote calls inside a transaction, timeouts that Spring Boot doesn't set, Spring Framework 7 `@Retryable` defaults and its ordering around `@Transactional`, `@ConcurrencyLimit`.
+  - API contracts: keyset versus offset paging, `PagedModel`, Problem Details, Spring Framework 7 API versioning, `Idempotency-Key` responses.
+- `code-review` and `review-pr` check migrations against rolling deploys, cache eviction timing and TTLs, HTTP timeouts and retries, and page-size bounds.
+- `design-solution` lists access patterns before deriving indexes, and covers schema rollout, caching, outbound calls, and API contracts when a design touches them.
+- Five eval cases: `dao-index-audit`, `locking-read-no-index`, `covering-vs-lookup`, `cache-evict-in-transaction`, `rename-column-rolling-deploy`.
+
 ## 2.2.0
 
 ### Fixed

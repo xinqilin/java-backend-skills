@@ -9,7 +9,7 @@
 
 ## 做深，不做廣
 
-這個 plugin 只涵蓋一個技術組合，但做得很深：Spring Boot 4.2（並註明 3.x 的差異）、Spring Data JPA / Hibernate 7、MySQL 9.7 LTS（並註明 8.4 的差異）、PostgreSQL 19。裡面每一句關於行為的描述，都對照過原廠文件或原始碼，每份 reference 檔都列出來源。
+這個 plugin 只涵蓋一個技術組合，但做得很深：Spring Boot 4.2（並註明 3.x 的差異）、Spring Data JPA / Hibernate 7、MySQL 9.7 LTS（並註明 8.4 的差異）、PostgreSQL 19。圍繞這個技術組合，也涵蓋碰到資料庫的架構決策：rolling deploy 期間的 schema 變更、快取、呼叫其他服務，以及 API 約定。裡面每一句關於行為的描述，都對照過原廠文件或原始碼，每份 reference 檔都列出來源。
 
 一般審查常漏掉、它能抓到的問題：
 
@@ -18,6 +18,7 @@
 - **和版本有關的 JPA 行為**：collection fetch join 搭配 `Pageable`，在 Hibernate 7.4 之前會在記憶體裡分頁，7.4 起改在資料庫端分頁（MySQL、PostgreSQL）。`IDENTITY` 主鍵會悄悄讓批次 INSERT 失效。
 - **Index 設計**：等值欄位在前、範圍或排序欄位在後，而不是「選擇性最高的欄位放最前面」。也清楚 MySQL 隱式型別轉換的陷阱，以及 online DDL 的 metadata lock。
 - **從程式碼判斷 index**：`/java-backend:review-indexes` 會列出一張表收到的所有查詢（derived method、`@Query`、Specification、SQL 字串，以及 Hibernate 自己發出的 SQL），標出每條查詢用到哪個 index，再提出能涵蓋全部查詢的最小 index 組合。它知道 `findByEmailIgnoreCase` 會產生 `UPPER(email)`，也知道 `FOR UPDATE` 沒有可用的 index 時，InnoDB 會鎖住掃描到的每一列。
+- **測試抓不到、上線才爆的變更**：舊版本還在跑時，用一個 migration 直接改欄位名稱；在 transaction 裡 `@CacheEvict`，讓舊值又被放回快取（而 Spring Boot 的 Redis 快取預設永不過期）；HTTP client 沒設 timeout；`@Retryable` 維持預設，什麼 exception 都重試。
 - **Spring Boot 4 的測試**：用 `@MockitoBean` 取代已移除的 `@MockBean`、知道 test slice 搬過 package、會用 Testcontainers 2，並寫出真正證明得了東西的並行測試。
 
 ## 安裝
@@ -70,13 +71,13 @@ codex plugin add java-backend@xinqilin
 
 ## 運作方式
 
-每個審查指令都在一個唯讀的小幫手 agent 裡執行，開工前就已載入相關知識：交易與隔離等級、JPA/Hibernate、SQL 效能、測試，以及 Spring Boot 的版本差異。給建議之前，它會先讀你的 `pom.xml` 或 `build.gradle` 和 `application.yml`，讓建議符合你的 Spring Boot、Hibernate 和資料庫版本。
+每個審查指令都在一個唯讀的小幫手 agent 裡執行，開工前就已載入相關知識：交易與隔離等級、JPA/Hibernate、SQL 效能、schema 變更、快取、對外呼叫與 API 設計、測試，以及 Spring Boot 的版本差異。給建議之前，它會先讀你的 `pom.xml` 或 `build.gradle` 和 `application.yml`，讓建議符合你的 Spring Boot、Hibernate 和資料庫版本。
 
 核心觀念的圖解說明（中英雙語）：**https://xinqilin.github.io/java-backend-skills/**
 
 ## Eval
 
-`plugins/java-backend/evals/` 有 6 個 case（MySQL 的 lost update、PostgreSQL 的 write skew、fetch join 分頁、IDENTITY 批次寫入、複合 index 順序、Spring Boot 4 測試）。每個 case 都會和「沒裝 plugin」的對照組比較：
+`plugins/java-backend/evals/` 有 11 個 case（MySQL 的 lost update、PostgreSQL 的 write skew、fetch join 分頁、IDENTITY 批次寫入、複合 index 順序、Spring Boot 4 測試、從 repository 稽核 index、沒有 index 的 locking read、covering index 與回表、transaction 裡的 cache eviction、rolling deploy 期間改欄位名稱）。每個 case 都會和「沒裝 plugin」的對照組比較：
 
 ```bash
 claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 15 --no-publish

@@ -108,6 +108,12 @@ class UserService { ... }
 - [ ] Filter + sort served by one index; no unvalidated client sort
 - [ ] Uniqueness the code assumes is enforced by a constraint
 
+### Migrations, caching, outbound calls, APIs
+- [ ] Migrations work with the version before and after them (no drop or rename of a mapped column in one step)
+- [ ] Cache evictions happen after commit; every cache entry has a TTL
+- [ ] Outbound clients have connect and read timeouts; retries only on transient failures of idempotent calls
+- [ ] Endpoints bound page sizes, don't serialize `Page`, and map constraint violations to 4xx
+
 ### Avoiding over-design
 - [ ] No premature abstraction (Rule of Three)
 - [ ] No hypothetical design (YAGNI)

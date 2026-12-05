@@ -62,6 +62,8 @@ Apply the same standards as `/java-backend:code-review`: data access and transac
 - A new locking query or `@Modifying` update/delete: its predicate needs a usable index (InnoDB locks every scanned row)
 - A new migration: online-safe on a large table (MySQL `ALGORITHM`/`LOCK` and metadata locks; PostgreSQL `CONCURRENTLY` in a non-transactional script, `lock_timeout`), and never an edit to an already-applied migration
 - An index dropped or replaced: no remaining access path depends on it
+- A migration that ships with a rolling deploy: it must work with the version still running (no drop or rename of a column that version maps; a new `NOT NULL` column needs a default). Split it with expand and contract (`backend-architecture`)
+- New caching, HTTP client, or endpoint code: evictions after commit and a TTL, explicit timeouts, retries only for idempotent calls, bounded page sizes (`backend-architecture`)
 
 #### Breaking changes
 - Removed public methods or changed signatures

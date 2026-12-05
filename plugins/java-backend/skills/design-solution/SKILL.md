@@ -32,10 +32,16 @@ Load `java-backend:transactions-consistency` and `java-backend:sql-performance` 
 - The guard for each path: atomic conditional update, version column, lock, unique or exclusion constraint, or serializable isolation with retry
 - Transaction boundaries: keep them short; no remote calls inside
 - Events or messages that must stay consistent with the database (transactional outbox)
-- Query patterns, and the indexes that serve them
+- Access patterns before indexes: list every query the feature will send (filters, sort, page shape, frequency, locking), then derive the smallest index set with the method in `sql-performance` → `references/access-patterns.md`
 
 ### Step 4: Design
 Architecture, data model (tables, keys, constraints, indexes), API, and key implementation details.
+
+Load `java-backend:backend-architecture` with the Skill tool when the design changes an existing schema, adds a cache, calls another service, or adds endpoints, and cover what applies:
+- Schema rollout: the migration sequence that keeps the running version working (expand, migrate, contract), and how backfills run
+- Caching: what is cached, how it is invalidated after commit, and its TTL
+- Outbound calls: timeouts, which failures are retried, and the fallback
+- API: paging, error responses, versioning, and idempotency keys for writes
 
 ### Step 5: Implementation plan
 An actionable todo list in phases, including the tests that prove the concurrency guards work.
@@ -88,7 +94,10 @@ Write the design in the user's language. Keep code, SQL, and identifiers as-is.
 |------------|------|-------|-----------------|
 
 ### API
-[Endpoints, request and response shapes, idempotency]
+[Endpoints, request and response shapes, paging, errors, idempotency]
+
+### Rollout, caching, and outbound calls
+[Migration sequence across deploys; cache invalidation and TTL; timeouts, retries, and fallbacks. Omit what doesn't apply]
 
 ---
 

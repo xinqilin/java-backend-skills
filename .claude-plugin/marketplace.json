@@ -8,7 +8,7 @@
     {
       "name": "java-backend",
       "source": "./plugins/java-backend",
-      "description": "Deep Spring Boot + Spring Data JPA + MySQL/PostgreSQL expertise: transactions, isolation, JPA/Hibernate performance, indexing, code and test review."
+      "description": "Deep Spring Boot + Spring Data JPA + MySQL/PostgreSQL expertise: transactions, isolation, JPA/Hibernate performance, indexing, schema migrations, caching, code and test review."
     }
   ],
   "renames": {

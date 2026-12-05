@@ -9,6 +9,7 @@ skills:
   - java-backend:sql-performance
   - java-backend:transactions-consistency
   - java-backend:jpa-hibernate
+  - java-backend:backend-architecture
   - java-backend:spring-boot-baseline
 ---
 
