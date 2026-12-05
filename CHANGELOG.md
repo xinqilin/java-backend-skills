@@ -11,7 +11,11 @@
   - API contracts: keyset versus offset paging, `PagedModel`, Problem Details, Spring Framework 7 API versioning, `Idempotency-Key` responses.
 - `code-review` and `review-pr` check migrations against rolling deploys, cache eviction timing and TTLs, HTTP timeouts and retries, and page-size bounds.
 - `design-solution` lists access patterns before deriving indexes, and covers schema rollout, caching, outbound calls, and API contracts when a design touches them.
-- Five eval cases: `dao-index-audit`, `locking-read-no-index`, `covering-vs-lookup`, `cache-evict-in-transaction`, `rename-column-rolling-deploy`.
+- Nine eval cases: `dao-index-audit`, `locking-read-no-index`, `covering-vs-lookup`, `cache-evict-in-transaction`, `rename-column-rolling-deploy`, and four that depend on version-specific facts: `redis-sync-stampede`, `retryable-charge`, `replica-read-your-writes-pg19`, `page-json-contract`. The README publishes the first full run: mean Δ 0.00. The plugin leads on `retryable-charge`, ties on the core pitfalls, which Sonnet now answers on its own, and doesn't help where its knowledge didn't load.
+
+### Fixed
+
+- The `write-test-boot4` grader no longer fails an answer that mentions the removed `@MockBean` in prose; it now matches only an annotated field or the old import.
 
 ## 2.2.0
 

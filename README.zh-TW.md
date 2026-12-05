@@ -77,13 +77,31 @@ codex plugin add java-backend@xinqilin
 
 ## Eval
 
-`plugins/java-backend/evals/` 有 11 個 case（MySQL 的 lost update、PostgreSQL 的 write skew、fetch join 分頁、IDENTITY 批次寫入、複合 index 順序、Spring Boot 4 測試、從 repository 稽核 index、沒有 index 的 locking read、covering index 與回表、transaction 裡的 cache eviction、rolling deploy 期間改欄位名稱）。每個 case 都會和「沒裝 plugin」的對照組比較：
+`plugins/java-backend/evals/` 有 15 個 case。其中 11 個測核心陷阱：MySQL 的 lost update、PostgreSQL 的 write skew、fetch join 分頁、IDENTITY 批次寫入、複合 index 順序、Spring Boot 4 測試、從 repository 稽核 index、沒有 index 的 locking read、covering index 與回表、transaction 裡的 cache eviction、rolling deploy 期間改欄位名稱。另外 4 個要靠版本相關的事實才答得對：Spring Boot 的 Redis 快取上的 `sync = true`、Spring Framework 7 的 `@Retryable` 包住付款流程、在 PostgreSQL 19 replica 上做到 read-your-writes，以及把 `Page` 當成 JSON 約定。每個 case 裝 plugin 和不裝 plugin 各跑 3 次：
 
 ```bash
-claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 15 --no-publish
+claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 10 --no-publish
 ```
 
-第一次完整跑完後，結果會公布在這裡。
+請在一般的 terminal 執行。在 Claude Code 的 sandbox 裡，每次執行都會在準備階段因 `EPERM` 失敗，因為 harness 會在 `/tmp` 底下建立暫存目錄。
+
+2026-12-05 的結果（plugin 2.3.0、Claude Code 2.1.337、`--model sonnet`、judge 用 `haiku`，共 90 次執行，$4.60）。沒列出的 10 個 case，裝不裝 plugin 都是 1.00：
+
+| Case | 裝 plugin | 不裝 | Δ |
+|------|-----------|------|---|
+| `retryable-charge` | 1.00 | 0.67 | +0.33 |
+| `page-json-contract` | 0.67 | 0.83 | −0.17 |
+| `replica-read-your-writes-pg19` | 0.50 | 0.67 | −0.17 |
+| `redis-sync-stampede` | 0.50 | 0.50 | 0.00 |
+| `write-test-boot4` | 0.75 | 0.75 | 0.00 |
+
+15 個 case 的平均 Δ 是 0.00。這代表什麼、不代表什麼：
+
+- 核心陷阱已經考不倒模型：不裝 plugin 的 Sonnet 也答得出來。這些 case 留著當回歸測試。
+- 當 plugin 的知識有被載入，而且答案取決於較新的事實時，plugin 就有幫助。在 `retryable-charge` 裡，裝 plugin 的每次執行都載入了 skill，並明確指出 Spring Framework 7 的 `@Retryable` 包在 `@Transactional` 外層，所以每次重試都是新的 transaction，會再送出一次扣款。不裝 plugin 的執行也找到了其他大部分風險（什麼 exception 都重試、在 transaction 裡呼叫外部服務、沒有 timeout），但沒有一次講出這個順序，其中一次還說要寫測試確認。
+- 這些 case 是用一般的問句提問，量的是知識會不會自動載入，而它常常不會。`redis-sync-stampede` 沒有任何一次載入 skill，兩組的每次執行都把 `sync = true` 當成每個 instance 內有鎖，但 Spring Data Redis 預設的 cache writer 並不提供這個鎖。`page-json-contract` 裡唯一載入 skill 的那次，所有 grader 都通過。審查指令不受這點影響：它們的 agent 一開始就預先載入了相關知識。
+- ±0.17 的差距等於 3 次裡差 1 次，在只跑 3 次的雜訊範圍內。
+- `write-test-boot4` 兩組都是 0.75：每次都多寫了「id 不是數字時回 400」的測試（由 Spring MVC 產生），judge 把它算成 controller 沒有的情境。
 
 ## 常見問題
 

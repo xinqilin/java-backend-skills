@@ -11,7 +11,7 @@ A cache is a second copy of data whose source of truth is the database. Every ru
 
 ### In Spring
 
-- `@CacheEvict` evicts after the method returns (the default). When the method runs inside a transaction that commits later, that is still before the commit. `beforeInvocation = true` evicts before the method runs, which widens the window.
+- `@CacheEvict` evicts after the method returns (the default). When the method runs inside a transaction that commits later, that is still before the commit. When the method is itself `@Transactional`, whether the eviction comes before or after the commit depends on the order of the cache and transaction advice: both default to `Ordered.LOWEST_PRECEDENCE`, which leaves the order to the AOP subsystem unless `@EnableCaching(order = ...)` and `@EnableTransactionManagement(order = ...)` set it. `beforeInvocation = true` evicts before the method runs, which widens the window.
 - `TransactionAwareCacheDecorator` defers `put`, `evict`, and `clear` to after a successful commit (and runs them immediately when no transaction is active). `putIfAbsent` and `evictIfPresent` stay immediate even then.
 - Turning it on:
   - Redis: `RedisCacheManager.builder(...).transactionAware()`, from a `RedisCacheManagerBuilderCustomizer` bean in Spring Boot. Boot's auto-configured Redis cache manager doesn't enable it.
@@ -41,7 +41,8 @@ A cache is a second copy of data whose source of truth is the database. Every ru
 
 ## Sources
 
-- Spring Framework 7.1 reference, Declarative Annotation-based Caching (`sync`, `@CacheEvict` timing and `beforeInvocation`, default key generation, proxy mode): https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/integration/cache/annotations.adoc
+- Spring Framework 7.1 reference, Declarative Annotation-based Caching (`sync`, `@CacheEvict` timing and `beforeInvocation`, default key generation, proxy mode, `order` of the cache advice): https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/integration/cache/annotations.adoc
+- Spring Framework 7.1 reference, Using `@Transactional` (`order` of the transaction advice): https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/data-access/transaction/declarative/annotations.adoc
 - Spring Framework 7.1 reference, Resilience Features (retry advice outside cache advice): https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/core/resilience.adoc
 - Spring Framework 7.1.0 source, `TransactionAwareCacheDecorator`, `AbstractTransactionSupportingCacheManager` (extended by `JCacheCacheManager`): https://github.com/spring-projects/spring-framework/tree/v7.1.0/spring-context-support/src/main/java/org/springframework/cache/transaction
 - Spring Framework 7.1.0 source, `CaffeineCacheManager` (`allowNullValues`): https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-context-support/src/main/java/org/springframework/cache/caffeine/CaffeineCacheManager.java

@@ -77,13 +77,31 @@ Picture explainers of the core ideas, in English and Traditional Chinese: **http
 
 ## Evals
 
-`plugins/java-backend/evals/` contains eleven cases (lost update on MySQL, write skew on PostgreSQL, fetch join pagination, IDENTITY batching, composite index order, Spring Boot 4 tests, an index audit of a repository, a locking read without an index, covering versus lookups back to the table, a cache eviction inside a transaction, and a column rename during a rolling deploy). Each runs with the plugin and against a no-plugin baseline:
+`plugins/java-backend/evals/` contains fifteen cases. Eleven cover the core pitfalls: lost update on MySQL, write skew on PostgreSQL, fetch join pagination, IDENTITY batching, composite index order, Spring Boot 4 tests, an index audit of a repository, a locking read without an index, covering versus lookups back to the table, a cache eviction inside a transaction, and a column rename during a rolling deploy. Four depend on version-specific facts: `sync = true` on Spring Boot's Redis cache, Spring Framework 7 `@Retryable` around a payment, read-your-writes on a PostgreSQL 19 replica, and `Page` as a JSON contract. Each case runs three times with the plugin and three times without it:
 
 ```bash
-claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 15 --no-publish
+claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 10 --no-publish
 ```
 
-Results will be published here after the first full run.
+Run it from a regular terminal. Inside Claude Code's sandbox every run fails at setup with `EPERM`, because the harness creates its temporary directories under `/tmp`.
+
+Results of 2026-12-05 (plugin 2.3.0, Claude Code 2.1.337, `--model sonnet`, judge `haiku`, 90 runs, $4.60). The ten cases not listed scored 1.00 with and without the plugin:
+
+| Case | With plugin | Without | Δ |
+|------|-------------|---------|---|
+| `retryable-charge` | 1.00 | 0.67 | +0.33 |
+| `page-json-contract` | 0.67 | 0.83 | −0.17 |
+| `replica-read-your-writes-pg19` | 0.50 | 0.67 | −0.17 |
+| `redis-sync-stampede` | 0.50 | 0.50 | 0.00 |
+| `write-test-boot4` | 0.75 | 0.75 | 0.00 |
+
+Mean Δ across the fifteen cases: 0.00. What that does and doesn't show:
+
+- The core pitfalls are no longer a test: Sonnet answers them without the plugin. They stay as regression checks.
+- The plugin helps when its knowledge is loaded and the answer depends on a recent fact. In `retryable-charge`, every run with the plugin loaded a skill and stated that Spring Framework 7 applies `@Retryable` outside `@Transactional`, so every attempt is a new transaction that sends the charge again. The runs without it found most of the other risks (retrying every exception, the call inside the transaction, no timeouts) but none stated that ordering; one said to confirm it with a test.
+- The cases ask in plain words, so they measure whether knowledge loads on its own, and often it doesn't. No run of `redis-sync-stampede` loaded a skill, and every run in both arms treated `sync = true` as a lock within each instance, which Spring Data Redis's default cache writer doesn't provide. In `page-json-contract`, the one run that loaded a skill passed every grader. The review commands don't depend on this: their agents start with the knowledge preloaded.
+- A difference of ±0.17 is one run in three, within the noise of three runs.
+- `write-test-boot4` scores 0.75 in both arms: every run added a test for a non-numeric id (400 from Spring MVC), which the judge counts as a scenario the controller doesn't produce.
 
 ## FAQ
 

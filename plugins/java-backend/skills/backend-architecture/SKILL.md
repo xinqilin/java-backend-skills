@@ -28,7 +28,7 @@ Details: `references/schema-evolution.md`.
 Details: `references/caching.md`.
 
 - Update the database, then evict the entry; don't put the new value. Evict after the commit, and give every entry a TTL, which bounds the staleness that remains.
-- Spring: `@CacheEvict` on a method inside a transaction runs before the commit. `TransactionAwareCacheDecorator` defers it to after the commit (`RedisCacheManager.builder(...).transactionAware()`); Spring Boot doesn't turn it on.
+- Spring: `@CacheEvict` evicts when the method returns, which is before the commit when a caller's transaction is still open. On a method that is itself `@Transactional`, the order of the cache and transaction advice is undefined unless `order` is set. `TransactionAwareCacheDecorator` defers the eviction to after the commit either way (`RedisCacheManager.builder(...).transactionAware()`); Spring Boot doesn't turn it on.
 - `@Cacheable(sync = true)` serializes misses only inside one JVM, and not at all with Spring Data Redis's default (non-locking) cache writer.
 - Spring Boot's Redis cache never expires entries unless `spring.cache.redis.time-to-live` is set. Add jitter with a `TtlFunction` so entries written together don't expire together.
 - Don't cache data that feeds a write decision, or JPA entities (detached, lazy associations throw).
@@ -65,7 +65,7 @@ Details: `references/api-design.md`.
 <!-- Keep adding mistakes Claude repeatedly makes. -->
 
 - **Renaming a column in one migration**: every instance still running the old version fails, even though MySQL renames the column instantly.
-- **Treating `@CacheEvict` on a `@Transactional` method as safe**: the eviction runs before the commit, and a concurrent read can put the old value back.
+- **Assuming `@CacheEvict` runs after the commit**: inside a caller's transaction it runs before the commit, and on a `@Transactional` method the advice order is undefined. A concurrent read can then put the old value back; use a transaction-aware cache manager.
 - **Treating `sync = true` as stampede protection across instances**: it is per JVM, and with the default Redis cache writer it doesn't lock at all.
 - **Leaving `@Retryable` at its defaults**: it retries every exception, including 4xx responses and non-idempotent calls.
 - **Recommending Spring Retry (`org.springframework.retry`) on Spring Boot 4**: Boot no longer manages it; use Spring Framework 7's `@Retryable` and `RetryTemplate`.
