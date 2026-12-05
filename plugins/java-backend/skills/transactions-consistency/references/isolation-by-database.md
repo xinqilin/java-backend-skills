@@ -78,10 +78,10 @@ PostgreSQL's documentation also advises treating data read inside a SERIALIZABLE
 
 ## Sources
 
-- MySQL 8.4 Reference Manual, Transaction Isolation Levels: https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html
-- MySQL 8.4, Consistent Nonlocking Reads: https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html
-- MySQL 8.4, InnoDB Startup Options and System Variables (`innodb_lock_wait_timeout`): https://dev.mysql.com/doc/refman/8.4/en/innodb-parameters.html
-- MySQL 8.4 Server Error Reference: https://dev.mysql.com/doc/mysql-errors/8.4/en/server-error-reference.html
-- PostgreSQL 18, Transaction Isolation: https://www.postgresql.org/docs/current/transaction-iso.html
-- PostgreSQL 18, Serialization Failure Handling: https://www.postgresql.org/docs/current/mvcc-serialization-failure-handling.html
+- MySQL 9.7 Reference Manual, Transaction Isolation Levels: https://dev.mysql.com/doc/refman/9.7/en/innodb-transaction-isolation-levels.html
+- MySQL 9.7, Consistent Nonlocking Reads: https://dev.mysql.com/doc/refman/9.7/en/innodb-consistent-read.html
+- MySQL 9.7, InnoDB Startup Options and System Variables (`innodb_lock_wait_timeout`): https://dev.mysql.com/doc/refman/9.7/en/innodb-parameters.html
+- MySQL 9.7 Server Error Reference: https://dev.mysql.com/doc/mysql-errors/9.7/en/server-error-reference.html
+- PostgreSQL 19, Transaction Isolation: https://www.postgresql.org/docs/19/transaction-iso.html
+- PostgreSQL 19, Serialization Failure Handling: https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html
 - Kleppmann, *Designing Data-Intensive Applications* (1st ed.), ch. 7 "Transactions" (weak isolation levels, lost updates, write skew and phantoms)

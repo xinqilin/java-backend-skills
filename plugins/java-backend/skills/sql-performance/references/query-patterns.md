@@ -93,11 +93,11 @@ SELECT * FROM orders WHERE customer_id = ? OR status = ?;
 
 ## Sources
 
-- MySQL 8.4, Type Conversion in Expression Evaluation: https://dev.mysql.com/doc/refman/8.4/en/type-conversion.html
-- MySQL 8.4, Row Constructor Expression Optimization: https://dev.mysql.com/doc/refman/8.4/en/row-constructor-optimization.html
-- MySQL 8.4, Index Merge Optimization: https://dev.mysql.com/doc/refman/8.4/en/index-merge-optimization.html
-- MySQL 8.4, Optimizing Derived Tables, View References, and Common Table Expressions: https://dev.mysql.com/doc/refman/8.4/en/derived-table-optimization.html
-- MySQL 8.4, Aggregate Function Descriptions (`COUNT`): https://dev.mysql.com/doc/refman/8.4/en/aggregate-functions.html
-- PostgreSQL 18, Combining Multiple Indexes: https://www.postgresql.org/docs/current/indexes-bitmap-scans.html
-- PostgreSQL 18, WITH Queries (CTE inlining and `MATERIALIZED`): https://www.postgresql.org/docs/current/queries-with.html
+- MySQL 9.7, Type Conversion in Expression Evaluation: https://dev.mysql.com/doc/refman/9.7/en/type-conversion.html
+- MySQL 9.7, Row Constructor Expression Optimization: https://dev.mysql.com/doc/refman/9.7/en/row-constructor-optimization.html
+- MySQL 9.7, Index Merge Optimization: https://dev.mysql.com/doc/refman/9.7/en/index-merge-optimization.html
+- MySQL 9.7, Optimizing Derived Tables, View References, and Common Table Expressions: https://dev.mysql.com/doc/refman/9.7/en/derived-table-optimization.html
+- MySQL 9.7, Aggregate Function Descriptions (`COUNT`): https://dev.mysql.com/doc/refman/9.7/en/aggregate-functions.html
+- PostgreSQL 19, Combining Multiple Indexes: https://www.postgresql.org/docs/19/indexes-bitmap-scans.html
+- PostgreSQL 19, WITH Queries (CTE inlining and `MATERIALIZED`): https://www.postgresql.org/docs/19/queries-with.html
 - Spring Data JPA, Paging, scrolling and slicing (`Slice`, `Window`): https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html

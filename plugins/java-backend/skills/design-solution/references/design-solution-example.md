@@ -6,7 +6,7 @@ This example shows the expected depth. Real output follows the user's language.
 
 > Flash-sale coupons: a campaign issues 1,000 coupons, each user may redeem at most one, and traffic peaks for a few minutes at the start. We must never issue more than 1,000. Mobile clients retry on timeout.
 >
-> Stack (from Step 0): Spring Boot 4.1, Spring Data JPA (Hibernate 7.4), PostgreSQL 18.
+> Stack (from Step 0): Spring Boot 4.2, Spring Data JPA (Hibernate 7.4), PostgreSQL 19.
 
 ## Requirement
 

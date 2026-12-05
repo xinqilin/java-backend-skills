@@ -39,7 +39,7 @@ Detect the version first (`java-backend:spring-boot-baseline`). Generated code m
 | Mock a bean | `@MockitoBean` (`org.springframework.test.context.bean.override.mockito`) | `@MockitoBean` on 3.4+, `@MockBean` before |
 | MockMvc with AssertJ | `MockMvcTester` (`org.springframework.test.web.servlet.assertj`) | Same on 3.4+ (Framework 6.2); `MockMvc` before |
 | Testcontainers | 2.x: `org.testcontainers.postgresql.PostgreSQLContainer`, `org.testcontainers.mysql.MySQLContainer` (not generic) | 1.x: `org.testcontainers.containers.PostgreSQLContainer<?>` |
-| `TestRestTemplate` | `org.springframework.boot.resttestclient.TestRestTemplate` (`spring-boot-resttestclient`), enabled with `@AutoConfigureTestRestTemplate` (`...resttestclient.autoconfigure`) | Injected by `@SpringBootTest(webEnvironment = RANDOM_PORT)` |
+| HTTP client against a running server | `RestTestClient` (`org.springframework.test.web.servlet.client`), enabled with `@AutoConfigureRestTestClient` (`org.springframework.boot.resttestclient.autoconfigure`). `TestRestTemplate` needs `@AutoConfigureTestRestTemplate` and is deprecated in 4.2 | `TestRestTemplate`, injected by `@SpringBootTest(webEnvironment = RANDOM_PORT)` |
 | JUnit | Jupiter 6 (same `org.junit.jupiter.api` packages) | Jupiter 5 |
 
 ## Testcontainers and the test database
@@ -50,14 +50,14 @@ Detect the version first (`java-backend:spring-boot-baseline`). Generated code m
 class OrderRepositoryTest {
     @Container
     @ServiceConnection                                    // Spring Boot 3.1+
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:19");
     ...
 }
 ```
 
 - `@ServiceConnection` wires the container's URL and credentials; no `@DynamicPropertySource` needed.
 - `@AutoConfigureTestDatabase` defaults to `Replace.NON_TEST` since Spring Boot 3.4: it keeps `@ServiceConnection` containers, `@DynamicPropertySource` URLs, and Testcontainers JDBC URLs. On 3.3 and earlier the default `ANY` replaced them with an embedded database, so add `@AutoConfigureTestDatabase(replace = Replace.NONE)` there.
-- Use the production image and major version (`mysql:8.4`, `postgres:18`).
+- Use the production image and major version (`mysql:9.7`, `postgres:19`).
 
 Details for each slice: `references/spring-test-slices.md`.
 
@@ -90,7 +90,8 @@ Patterns: `references/concurrency-tests.md`.
 
 ## Sources
 
-- Spring Boot 4.1.1 reference and examples, testing (slices, `MockMvcTester`, `@MockitoBean`, Testcontainers): https://github.com/spring-projects/spring-boot/tree/v4.1.1/documentation/spring-boot-docs
+- Spring Boot 4.2 reference, testing Spring Boot applications (slices, `MockMvcTester`, `@MockitoBean`, `RestTestClient`): https://docs.spring.io/spring-boot/4.2/reference/testing/spring-boot-applications.html
+- Spring Boot 4.2 reference, Testcontainers (`@ServiceConnection`): https://docs.spring.io/spring-boot/4.2/reference/testing/testcontainers.html
 - Spring Boot source, `AutoConfigureTestDatabase` defaults (`NON_TEST` since 3.4.0, `ANY` in 3.3): https://github.com/spring-projects/spring-boot
 - Spring Boot 4.0 Migration Guide: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
 - Spring Framework reference, Transaction Management in tests (thread-bound test transactions): https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/tx.html

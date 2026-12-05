@@ -175,6 +175,6 @@ On an entity, `@Builder` generates an all-arguments constructor and lets callers
 - Jakarta Persistence 3.2, section 2.1 "The Entity Class": https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2
 - Hibernate ORM 6.2 release (Java records): https://hibernate.org/orm/releases/6.2/
 - Hibernate ORM 7.4.5 source, `EmbeddableInstantiatorRecordStandard` (canonical constructor) and `engine/internal/Collections` (orphan deletion error): https://github.com/hibernate/hibernate-orm/tree/7.4.5/hibernate-core/src/main/java/org/hibernate
-- PostgreSQL 18, Numeric Types (rounding to the declared scale): https://www.postgresql.org/docs/18/datatype-numeric.html
+- PostgreSQL 19, Numeric Types (rounding to the declared scale): https://www.postgresql.org/docs/19/datatype-numeric.html
 - Spring Framework Javadoc, `JpaTransactionManager` (plain JDBC access within a transaction): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/orm/jpa/JpaTransactionManager.html
 - Project Lombok, `@Builder`: https://projectlombok.org/features/Builder

@@ -1,6 +1,6 @@
-# Tests per Layer (Spring Boot 4.1)
+# Tests per Layer (Spring Boot 4.x)
 
-Examples use Spring Boot 4.1 imports; see the version table in `SKILL.md` for 3.x equivalents. Adapt names, assertion style, and `@DisplayName` conventions to the project.
+Examples use Spring Boot 4.2 imports (the same in 4.0 and 4.1, except where noted); see the version table in `SKILL.md` for 3.x equivalents. Adapt names, assertion style, and `@DisplayName` conventions to the project.
 
 ## Domain and application services: plain unit tests
 
@@ -89,7 +89,7 @@ class OrderRepositoryTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:19");
 
     @Autowired TestEntityManager em;
     @Autowired OrderRepository orderRepository;
@@ -122,26 +122,36 @@ class OrderRepositoryTest {
 
 ```java
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate     // Spring Boot 4: TestRestTemplate is no longer injected by default
+@AutoConfigureRestTestClient       // Spring Boot 4: RestTestClient; TestRestTemplate is deprecated in 4.2
 @Testcontainers
 class OrderFlowIT {
 
     @Container
     @ServiceConnection
-    static MySQLContainer mysql = new MySQLContainer("mysql:8.4");
+    static MySQLContainer mysql = new MySQLContainer("mysql:9.7");
 
-    @Autowired TestRestTemplate rest;
+    @Autowired RestTestClient rest;
 
     @Test
     void createsAndReadsOrder() {
-        ResponseEntity<OrderResponse> created = rest.postForEntity("/api/v1/orders", newOrderRequest(), OrderResponse.class);
-        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        OrderResponse created = rest.post().uri("/api/v1/orders")
+            .body(newOrderRequest())
+            .exchange()
+            .expectStatus().isCreated()
+            .expectBody(OrderResponse.class)
+            .returnResult()
+            .getResponseBody();
 
-        ResponseEntity<OrderResponse> read = rest.getForEntity("/api/v1/orders/" + created.getBody().id(), OrderResponse.class);
-        assertThat(read.getBody().status()).isEqualTo("PENDING");
+        rest.get().uri("/api/v1/orders/{id}", created.id())
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody(OrderResponse.class)
+            .value(order -> assertThat(order.status()).isEqualTo("PENDING"));
     }
 }
 ```
+
+`RestTestClient` (`org.springframework.test.web.servlet.client`) and `@AutoConfigureRestTestClient` (`org.springframework.boot.resttestclient.autoconfigure`) exist since Spring Boot 4.0. On 3.x, use `TestRestTemplate`, which `RANDOM_PORT` injects.
 
 Keep these few: one per critical flow. They are slow and fail for many reasons at once.
 
@@ -156,6 +166,8 @@ Keep these few: one per critical flow. They are slow and fail for many reasons a
 
 ## Sources
 
-- Spring Boot 4.1.1 documentation examples (`MyControllerTests`, `MyRepositoryTests`, `MyIntegrationTests`): https://github.com/spring-projects/spring-boot/tree/v4.1.1/documentation/spring-boot-docs/src/main/java/org/springframework/boot/docs/testing
+- Spring Boot 4.2 reference, testing Spring Boot applications (slices, `@AutoConfigureRestTestClient` with a running server): https://docs.spring.io/spring-boot/4.2/reference/testing/spring-boot-applications.html
+- Spring Framework 7.1.0 source, `RestTestClient` (`uri`, `body`, `expectBody`, `value`, `returnResult`): https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-test/src/main/java/org/springframework/test/web/servlet/client/RestTestClient.java
+- Spring Boot 4.2 Release Notes (`TestRestTemplate` deprecated): https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes
 - Spring Boot 4.0 Migration Guide (`@AutoConfigureTestRestTemplate`, `@MockitoBean`): https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
 - Testcontainers 2.0.5 database modules: https://github.com/testcontainers/testcontainers-java/tree/2.0.5/modules

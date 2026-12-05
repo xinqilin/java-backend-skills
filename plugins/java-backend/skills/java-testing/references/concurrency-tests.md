@@ -19,7 +19,7 @@ class AccountWithdrawalConcurrencyIT {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18");  // use the production engine
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:19");  // use the production engine
 
     @Autowired AccountService accountService;
     @Autowired AccountRepository accountRepository;
@@ -85,5 +85,5 @@ Race two requests for the same user or the same idempotency key. Assert exactly 
 ## Sources
 
 - Spring Framework reference, Transaction Management in tests (transaction state bound to the current thread): https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/tx.html
-- Spring Boot 4.1.1 documentation, Testcontainers service connections: https://github.com/spring-projects/spring-boot/tree/v4.1.1/documentation/spring-boot-docs
+- Spring Boot 4.2 reference, Testcontainers service connections: https://docs.spring.io/spring-boot/4.2/reference/testing/testcontainers.html
 - `java-backend:transactions-consistency` for the guards themselves

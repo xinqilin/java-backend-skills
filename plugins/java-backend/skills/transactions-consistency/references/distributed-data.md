@@ -69,6 +69,7 @@ With asynchronous replicas, a read routed to a replica can return data older tha
 - **Monotonic reads**: a user hopping between replicas can see time go backwards; pin a session to one replica.
 - **Routing in Spring**: since Spring Framework 6.1.2, `LazyConnectionDataSourceProxy` can use a separate read-only `DataSource` during read-only transactions (`setReadOnlyDataSource`). Because the connection is fetched lazily, the transaction's read-only flag is known when the routing decision is made.
 - Never route a read that feeds a write decision (stock check, balance check) to a replica.
+- **PostgreSQL 19 `WAIT FOR LSN`** makes read-your-writes possible on a replica: after the write commits, read `pg_current_wal_insert_lsn()` on the primary and carry the value to the next read (session, response header); on the replica, run `WAIT FOR LSN '<lsn>' WITH (TIMEOUT '...', NO_THROW)` before the query. It must be a top-level command, issued outside a transaction block or as its first statement: it is rejected once the transaction holds a snapshot or a lock. With `NO_THROW` it returns `timeout` instead of raising an error, so the caller can fall back to the primary.
 
 ## Hot keys and partitioning (ch. 6 "Partitioning")
 
@@ -81,5 +82,6 @@ With asynchronous replicas, a read routed to a replica can return data older tha
 - Kleppmann, *Designing Data-Intensive Applications* (1st ed.): ch. 5 "Replication", ch. 6 "Partitioning", ch. 7 "Transactions", ch. 9 "Consistency and Consensus", ch. 11 "Stream Processing", ch. 12 "The Future of Data Systems"
 - Spring Framework Javadoc, `TransactionalEventListener` (default phase `AFTER_COMMIT`): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/event/TransactionalEventListener.html
 - Spring Framework Javadoc, `LazyConnectionDataSourceProxy` (read-only DataSource since 6.1.2): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/jdbc/datasource/LazyConnectionDataSourceProxy.html
-- MySQL 8.4, Locking Reads (`SKIP LOCKED`): https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html
-- MySQL 8.4, Clustered and Secondary Indexes: https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html
+- PostgreSQL 19, WAIT (`WAIT FOR LSN`, read-your-writes on a standby): https://www.postgresql.org/docs/19/sql-wait.html
+- MySQL 9.7, Locking Reads (`SKIP LOCKED`): https://dev.mysql.com/doc/refman/9.7/en/innodb-locking-reads.html
+- MySQL 9.7, Clustered and Secondary Indexes: https://dev.mysql.com/doc/refman/9.7/en/innodb-index-types.html

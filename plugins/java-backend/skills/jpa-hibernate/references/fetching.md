@@ -71,7 +71,7 @@ List<Order> fetchPayments(@Param("ids") Collection<Long> ids);
 | Hibernate | Spring Boot | Behavior with a collection fetch join plus `Pageable`/`setMaxResults` |
 |-----------|-------------|-------------------------------------------------------------------------|
 | 6.x, 7.0-7.3 | 3.x, 4.0 | Hibernate loads **all** matching rows and applies the limit in memory |
-| 7.4+ | 4.1 | The limit is applied in the database on databases that support limits and offsets in subqueries (MySQL and PostgreSQL dialects do); in-memory remains only for databases that don't |
+| 7.4+ | 4.1, 4.2 | The limit is applied in the database on databases that support limits and offsets in subqueries (MySQL and PostgreSQL dialects do); in-memory remains only for databases that don't |
 
 - `hibernate.query.fail_on_pagination_over_collection_fetch=true` makes Hibernate throw instead of silently paging in memory. Turn it on in every project.
 - The version-independent pattern is to page ids, then fetch:
@@ -115,5 +115,5 @@ Projections select only the listed columns and create no managed entities, so th
 - Hibernate ORM 7.4.5 source, `MultipleBagFetchException`; `supportsOffsetInSubquery` in `MySQLDialect` and `PostgreSQLDialect`: https://github.com/hibernate/hibernate-orm/tree/7.4.5/hibernate-core/src/main/java/org/hibernate
 - Jakarta Persistence 3.2, `ManyToOne` / `OneToOne` fetch defaults: https://jakarta.ee/specifications/persistence/3.2/apidocs/
 - Spring Boot reference, Spring Data JPA and `spring.jpa.open-in-view`: https://docs.spring.io/spring-boot/reference/data/sql.html
-- Spring Boot 4.1.1 source, OSIV startup warning (`JpaBaseConfiguration`): https://github.com/spring-projects/spring-boot/tree/v4.1.1/module/spring-boot-jpa
-- Spring Boot dependency versions (Hibernate per Boot release): https://github.com/spring-projects/spring-boot/blob/v4.1.1/platform/spring-boot-dependencies/build.gradle
+- Spring Boot 4.2.0 source, OSIV startup warning (`JpaBaseConfiguration`): https://github.com/spring-projects/spring-boot/tree/v4.2.0/module/spring-boot-jpa
+- Spring Boot 4.2.0 dependency versions (`hibernate.version` 7.4.15.Final): https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom

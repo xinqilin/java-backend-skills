@@ -102,6 +102,6 @@ Use these in tests, for example to assert the number of statements an endpoint i
 
 - Spring Data JPA, Persisting Entities (entity state detection): https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html
 - Spring Data JPA, Modifying queries: https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html
-- Spring Framework 7.0.9 source, `HibernateJpaDialect`, `HibernateJpaVendorAdapter`, `DataSourceUtils`: https://github.com/spring-projects/spring-framework/tree/v7.0.9
+- Spring Framework 7.1.0 source, `HibernateJpaDialect`, `HibernateJpaVendorAdapter`, `DataSourceUtils`: https://github.com/spring-projects/spring-framework/tree/v7.1.0
 - Hibernate ORM 7.4 User Guide (persistence context, batching, "Implementing equals() and hashCode()"): https://docs.hibernate.org/orm/7.4/userguide/html_single/
 - Hibernate ORM 7.4.5 source, `JdbcBindingLogging` (`org.hibernate.orm.jdbc.bind`): https://github.com/hibernate/hibernate-orm/blob/7.4.5/hibernate-core/src/main/java/org/hibernate/type/descriptor/JdbcBindingLogging.java

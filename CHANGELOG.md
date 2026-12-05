@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.2.0
+
+### Fixed
+
+- `code-reviewer` could not load any skill on demand: its `tools` list lacked `Skill`, so the instruction to load `sql-performance` and `clean-architecture` silently did nothing, and `/java-backend:code-review` and `/java-backend:review-pr` never applied the index rules. It now preloads `sql-performance`, and both `code-reviewer` and `data-architect` list `Skill`. `check_content.py` fails when an agent or fork skill mentions the Skill tool without it, or names a `java-backend:` component that doesn't exist.
+
+### Added
+
+- `/java-backend:review-indexes`: an index audit for one table. It lists every statement the code sends to the table, with its caller, locking, and paging context, matches each against the indexes in the migrations, and proposes the minimal index set, query fixes, a new migration, and the `EXPLAIN` plan to expect.
+- `sql-performance`: a Step 0 that reads access paths from the code (derived-query keywords and the SQL they generate, `Page` count queries, client-controlled sort, `@SQLRestriction`); rules on row lookups, locking statements that need an index, and foreign-key indexes. New references `index-lookups.md` (lookups back to the table, covering, ICP, MRR, index dives, skip scan, how InnoDB locks follow the index) and `access-patterns.md` (from repository code to a minimal index set). `index-design.md` adds `LIKE` prefixes, sorting edge cases, and join and foreign-key columns.
+- `code-review` and `review-pr` check queries, indexes, and migrations: locking queries without a usable index, `IgnoreCase` / `Containing`, unserved sorts, uniqueness without a constraint, online-DDL safety, and edits to applied migrations.
+- PostgreSQL 19: `REPACK` for table bloat, and `WAIT FOR LSN` for read-your-writes on a replica.
+
+### Changed
+
+- Baseline moved to Spring Boot 4.2, MySQL 9.7 LTS, and PostgreSQL 19; every MySQL and PostgreSQL citation was rechecked against those manuals.
+- MySQL 9.5+ prints a tree from plain `EXPLAIN`. The plan-reading guidance maps tree nodes to the `type` / `Extra` columns and asks for `FORMAT=TRADITIONAL` when the columns are needed.
+- `spring-boot-baseline` lists the versions Boot 4.2.0 manages next to 4.1.1, and the 4.2 deprecations (`RestTemplate`, `TestRestTemplate`). The end-to-end test example uses `RestTestClient`; Testcontainers examples use `mysql:9.7` and `postgres:19`.
+
 ## 2.1.0
 
 ### Added

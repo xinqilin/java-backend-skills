@@ -9,7 +9,7 @@
 
 ## Deep, not broad
 
-The plugin covers one stack and goes deep on it: Spring Boot 4.1 (with 3.x differences noted), Spring Data JPA / Hibernate 7, MySQL 8.4, and PostgreSQL 18. Every behavioral claim in it was checked against vendor documentation or source code, and each reference file lists its sources.
+The plugin covers one stack and goes deep on it: Spring Boot 4.2 (with 3.x differences noted), Spring Data JPA / Hibernate 7, MySQL 9.7 LTS (with 8.4 differences noted), and PostgreSQL 19. Every behavioral claim in it was checked against vendor documentation or source code, and each reference file lists its sources.
 
 What it catches that a generic review usually misses:
 
@@ -17,6 +17,7 @@ What it catches that a generic review usually misses:
 - **Write skew**: two requests each pass a check and break an invariant together. It names the guard that fixes it: SERIALIZABLE with retry, a lock, or a constraint.
 - **Version-dependent JPA behavior**: a collection fetch join with `Pageable` pages in memory before Hibernate 7.4 and in the database from 7.4 on (MySQL, PostgreSQL). `IDENTITY` ids silently disable batch inserts.
 - **Index design**: equality columns first and the range or sort column last, not "most selective first". It also knows the MySQL type-conversion trap and online DDL metadata locks.
+- **Indexes judged against the code that queries them**: `/java-backend:review-indexes` lists every statement a table receives (derived methods, `@Query`, Specifications, SQL strings, and the SQL Hibernate issues on its own), shows which index serves each, and proposes the smallest set that covers them. It knows that `findByEmailIgnoreCase` generates `UPPER(email)`, and that a `FOR UPDATE` without a usable index makes InnoDB lock every row it scans.
 - **Spring Boot 4 tests**: `@MockitoBean` instead of the removed `@MockBean`, moved test-slice packages, Testcontainers 2, and concurrency tests that actually prove something.
 
 ## Install
@@ -61,6 +62,7 @@ Call a skill by name, for example `$java-backend:code-review src/main/java/com/e
 | `/java-backend:review-pr [pr \| branch] [base]` | Reviews a GitHub PR (via `gh`) or a branch diff | `code-reviewer` (read-only) |
 | `/java-backend:review-test [path]` | Reviews tests for real-behavior coverage and Spring test pitfalls | `test-reviewer` (read-only) |
 | `/java-backend:write-test [class]` | Writes tests following your project's conventions, then runs them until green | your conversation |
+| `/java-backend:review-indexes [entity \| repository \| table]` | Lists every query the code sends to a table, checks each against the existing indexes, and proposes the minimal index set with a safe rollout | `data-architect` (read-only) |
 | `/java-backend:optimize-query [query \| file]` | Finds the real bottleneck from the execution plan and proposes a measured fix | `data-architect` (read-only) |
 | `/java-backend:design-solution [requirement]` | Designs a feature with explicit consistency guards and a buildable plan | your conversation |
 

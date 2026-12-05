@@ -64,6 +64,10 @@
         <text class="t-muted" x="425" y="240" lang="en">a cheap step repeated 10,000 times</text><text class="t-muted" x="425" y="240" lang="zh-Hant-TW">便宜的步驟被重複一萬次</text>
       </svg>
     </figure>
+    <p>
+      <span lang="en">Since MySQL 9.5, a plain <code>EXPLAIN</code> prints a tree instead of these columns: <code>Table scan on t</code> is <code>type: ALL</code>, a <code>Sort</code> node is <code>Using filesort</code>, and a line starting with <code>Covering index</code> is <code>Using index</code>. Add <code>FORMAT=TRADITIONAL</code> to get the columns.</span>
+      <span lang="zh-Hant-TW">從 MySQL 9.5 開始，直接下 <code>EXPLAIN</code> 印出的是樹狀格式，不是這些欄位：<code>Table scan on t</code> 就是 <code>type: ALL</code>，<code>Sort</code> 節點就是 <code>Using filesort</code>，以 <code>Covering index</code> 開頭的那一行就是 <code>Using index</code>。要看欄位，加上 <code>FORMAT=TRADITIONAL</code>。</span>
+    </p>
   </section>
 
   <section class="panel trap">
@@ -81,7 +85,7 @@ ROLLBACK;   -- PostgreSQL: keep your data unchanged</code></pre>
 <footer>
   <ul>
     <li><span lang="en">Go deeper:</span><span lang="zh-Hant-TW">深入閱讀：</span> <a href="https://github.com/xinqilin/java-backend-skills/blob/master/plugins/java-backend/skills/sql-performance/references/mysql.md">mysql.md</a> · <a href="https://github.com/xinqilin/java-backend-skills/blob/master/plugins/java-backend/skills/sql-performance/references/postgresql.md">postgresql.md</a></li>
-    <li><span lang="en">Official docs:</span><span lang="zh-Hant-TW">官方文件：</span> <a href="https://dev.mysql.com/doc/refman/8.4/en/explain-output.html">MySQL EXPLAIN output</a> · <a href="https://www.postgresql.org/docs/current/using-explain.html">PostgreSQL: Using EXPLAIN</a></li>
+    <li><span lang="en">Official docs:</span><span lang="zh-Hant-TW">官方文件：</span> <a href="https://dev.mysql.com/doc/refman/9.7/en/explain-output.html">MySQL EXPLAIN output</a> · <a href="https://www.postgresql.org/docs/current/using-explain.html">PostgreSQL: Using EXPLAIN</a></li>
   </ul>
   <p><a href="index.html"><span lang="en">All topics</span><span lang="zh-Hant-TW">所有主題</span></a></p>
 </footer>

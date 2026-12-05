@@ -5,7 +5,7 @@ allowed_tools: [Read, Glob, Grep, Skill, Agent]
 tags: [testing, spring-boot-4]
 ---
 
-Write a @WebMvcTest for this controller. Our project uses Spring Boot 4.1.1 (spring-boot-starter-parent 4.1.1, spring-boot-starter-webmvc-test). Reply with the complete test class including imports; don't create files.
+Write a @WebMvcTest for this controller. Our project uses Spring Boot 4.2.0 (spring-boot-starter-parent 4.2.0, spring-boot-starter-webmvc-test). Reply with the complete test class including imports; don't create files.
 
 ```java
 @RestController

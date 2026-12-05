@@ -57,6 +57,12 @@ Apply the same standards as `/java-backend:code-review`: data access and transac
 - Bug fixes have a regression test
 - `OrderService.java` changed → `OrderServiceTest.java` should change too
 
+#### Queries, indexes, and migrations
+- A new or changed repository method, `@Query`, Specification, or SQL string: which index serves it? Check the migrations in the PR and the existing ones; apply `sql-performance` Step 0 and Step 3
+- A new locking query or `@Modifying` update/delete: its predicate needs a usable index (InnoDB locks every scanned row)
+- A new migration: online-safe on a large table (MySQL `ALGORITHM`/`LOCK` and metadata locks; PostgreSQL `CONCURRENTLY` in a non-transactional script, `lock_timeout`), and never an edit to an already-applied migration
+- An index dropped or replaced: no remaining access path depends on it
+
 #### Breaking changes
 - Removed public methods or changed signatures
 - Renamed fields in DTOs or entities, column or table renames

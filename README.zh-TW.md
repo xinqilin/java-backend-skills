@@ -9,7 +9,7 @@
 
 ## 做深，不做廣
 
-這個 plugin 只涵蓋一個技術組合，但做得很深：Spring Boot 4.1（並註明 3.x 的差異）、Spring Data JPA / Hibernate 7、MySQL 8.4、PostgreSQL 18。裡面每一句關於行為的描述，都對照過原廠文件或原始碼，每份 reference 檔都列出來源。
+這個 plugin 只涵蓋一個技術組合，但做得很深：Spring Boot 4.2（並註明 3.x 的差異）、Spring Data JPA / Hibernate 7、MySQL 9.7 LTS（並註明 8.4 的差異）、PostgreSQL 19。裡面每一句關於行為的描述，都對照過原廠文件或原始碼，每份 reference 檔都列出來源。
 
 一般審查常漏掉、它能抓到的問題：
 
@@ -17,6 +17,7 @@
 - **Write skew**：兩個請求各自通過檢查，合起來卻破壞了規則。plugin 會指出該用哪一種防護：SERIALIZABLE 搭配重試、加鎖，或 constraint。
 - **和版本有關的 JPA 行為**：collection fetch join 搭配 `Pageable`，在 Hibernate 7.4 之前會在記憶體裡分頁，7.4 起改在資料庫端分頁（MySQL、PostgreSQL）。`IDENTITY` 主鍵會悄悄讓批次 INSERT 失效。
 - **Index 設計**：等值欄位在前、範圍或排序欄位在後，而不是「選擇性最高的欄位放最前面」。也清楚 MySQL 隱式型別轉換的陷阱，以及 online DDL 的 metadata lock。
+- **從程式碼判斷 index**：`/java-backend:review-indexes` 會列出一張表收到的所有查詢（derived method、`@Query`、Specification、SQL 字串，以及 Hibernate 自己發出的 SQL），標出每條查詢用到哪個 index，再提出能涵蓋全部查詢的最小 index 組合。它知道 `findByEmailIgnoreCase` 會產生 `UPPER(email)`，也知道 `FOR UPDATE` 沒有可用的 index 時，InnoDB 會鎖住掃描到的每一列。
 - **Spring Boot 4 的測試**：用 `@MockitoBean` 取代已移除的 `@MockBean`、知道 test slice 搬過 package、會用 Testcontainers 2，並寫出真正證明得了東西的並行測試。
 
 ## 安裝
@@ -61,6 +62,7 @@ codex plugin add java-backend@xinqilin
 | `/java-backend:review-pr [pr \| branch] [base]` | 審查 GitHub PR（透過 `gh`）或 branch 差異 | `code-reviewer`（唯讀） |
 | `/java-backend:review-test [path]` | 審查測試是否涵蓋真實行為，以及 Spring 測試的陷阱 | `test-reviewer`（唯讀） |
 | `/java-backend:write-test [class]` | 依專案慣例寫測試，並執行到全部通過 | 你的對話 |
+| `/java-backend:review-indexes [entity \| repository \| table]` | 列出程式碼對一張表發出的所有查詢，逐一對照現有 index，提出最小的 index 組合和安全的上線方式 | `data-architect`（唯讀） |
 | `/java-backend:optimize-query [query \| file]` | 從執行計畫找出真正的瓶頸，提出可量測的改善 | `data-architect`（唯讀） |
 | `/java-backend:design-solution [requirement]` | 設計功能，明確寫出一致性防護和可執行的計畫 | 你的對話 |
 

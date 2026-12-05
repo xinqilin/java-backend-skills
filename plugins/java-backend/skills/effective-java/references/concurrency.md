@@ -199,7 +199,7 @@ See `java-backend:spring-boot-baseline` (enabling them, which Java version) and 
 - Spring Framework Javadoc, `EnableAsync` (proxy mode intercepts calls through the proxy only): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/scheduling/annotation/EnableAsync.html
 - Spring Boot reference, Task Execution and Scheduling: https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html
 - Spring Boot application properties (`spring.task.execution.*`): https://docs.spring.io/spring-boot/appendix/application-properties/index.html
-- Spring Boot 4.1.1 source, `TaskExecutionProperties` (pool defaults): https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/task/TaskExecutionProperties.java
+- Spring Boot 4.2.0 source, `TaskExecutionProperties` (pool defaults): https://github.com/spring-projects/spring-boot/blob/v4.2.0/core/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/task/TaskExecutionProperties.java
 - Hibernate ORM 7.4 User Guide (the `Session` is single-threaded): https://docs.hibernate.org/orm/7.4/userguide/html_single/
 - Java SE API, `ConcurrentHashMap.computeIfAbsent`: https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html
 - Java SE API, `CompletableFuture` (default executor): https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/CompletableFuture.html

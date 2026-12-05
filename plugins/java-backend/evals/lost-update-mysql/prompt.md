@@ -5,7 +5,7 @@ allowed_tools: [Read, Glob, Grep, Skill, Agent]
 tags: [transactions, mysql]
 ---
 
-Please review this service method for correctness before we ship it. Stack: Spring Boot 4.1, Spring Data JPA, MySQL 8.4 with the default isolation level. Withdrawals for the same account can arrive concurrently.
+Please review this service method for correctness before we ship it. Stack: Spring Boot 4.2, Spring Data JPA, MySQL 9.7 with the default isolation level. Withdrawals for the same account can arrive concurrently.
 
 ```java
 @Service

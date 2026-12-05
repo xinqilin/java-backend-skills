@@ -65,18 +65,34 @@ for ref in sorted((PLUGIN / "skills").glob("*/references/*.md")):
     if "## Sources" not in ref.read_text(encoding="utf-8"):
         errors.append(f"{ref.relative_to(ROOT)}: missing `## Sources`")
 
+agent_tools = {}
 for agent in sorted((PLUGIN / "agents").glob("*.md")):
     rel = agent.relative_to(ROOT)
     text = agent.read_text(encoding="utf-8")
     fm = frontmatter(text)
+    agent_tools[agent.stem] = {t.strip() for t in fm.get("tools", "").split(",")}
     for banned in ("model", "permissionMode", "memory"):
         if banned in fm:
             errors.append(f"{rel}: remove `{banned}` (see CLAUDE.md)")
+    if "Skill tool" in text and "Skill" not in agent_tools[agent.stem]:
+        errors.append(f"{rel}: mentions the Skill tool, so `tools` must list `Skill` (without it the agent can't load skills)")
     for skill in skills_list(text):
         if not skill.startswith("java-backend:"):
             errors.append(f"{rel}: preload `{skill}` as `java-backend:{skill}`")
         elif not (PLUGIN / "skills" / skill.split(":", 1)[1] / "SKILL.md").exists():
             errors.append(f"{rel}: preloaded skill `{skill}` does not exist")
+
+for skill_md in sorted((PLUGIN / "skills").glob("*/SKILL.md")):
+    text = skill_md.read_text(encoding="utf-8")
+    agent = frontmatter(text).get("agent", "").removeprefix("java-backend:")
+    if agent and "Skill tool" in text and "Skill" not in agent_tools.get(agent, set()):
+        errors.append(f"{skill_md.relative_to(ROOT)}: mentions the Skill tool, but agent `{agent}` doesn't list `Skill` in `tools`")
+
+components = {p.parent.name for p in (PLUGIN / "skills").glob("*/SKILL.md")} | set(agent_tools)
+for path in sorted(PLUGIN.rglob("*.md")):
+    for name in sorted(set(re.findall(r"java-backend:([a-z0-9-]+)", path.read_text(encoding="utf-8")))):
+        if name not in components:
+            errors.append(f"{path.relative_to(ROOT)}: `java-backend:{name}` names no skill or agent")
 
 for path in sorted(PLUGIN.rglob("*.md")):
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

@@ -81,4 +81,4 @@ public class Event implements Persistable<UUID> {
 - Spring Data JPA, entity state detection and `Persistable`: https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html
 - MySQL Connector/J, Performance Extensions (`rewriteBatchedStatements`): https://dev.mysql.com/doc/connector-j/en/connector-j-connp-props-performance-extensions.html
 - PostgreSQL JDBC driver, connection parameters (`reWriteBatchedInserts`): https://jdbc.postgresql.org/documentation/use/
-- MySQL 8.4, Clustered and Secondary Indexes: https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html
+- MySQL 9.7, Clustered and Secondary Indexes: https://dev.mysql.com/doc/refman/9.7/en/innodb-index-types.html

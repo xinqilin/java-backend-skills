@@ -9,6 +9,17 @@ allowed-tools: Read, Grep, Glob
 
 Measure first, then fix in this order: round trips (N+1), index fit, query shape, and only then the data model. Identify the database and version first: InnoDB and PostgreSQL store tables differently, so index advice that is right for one can be wrong for the other.
 
+## Step 0: Read the access paths from the code
+
+An index serves every statement that reaches its table, so judge it against all of them, not one query. List them: derived repository methods, `@Query` (JPQL or native), Specifications and Criteria, `JdbcTemplate` and SQL strings in any language, and the SQL Hibernate issues on its own (lazy collection loads by foreign key, derived `deleteBy`, which loads rows and deletes them one by one). For each, note the predicates, sort and limit, selected columns, and caller: hot request path, batch job, or a locking transaction.
+
+- Derived queries hide functions and wildcards: `IgnoreCase` generates `UPPER(col) = UPPER(?)`, which a plain index on `col` can't serve, and `Containing` / `EndingWith` bind `%value%` / `%value`, which no B-tree can seek. MySQL's default `utf8mb4_0900_ai_ci` collation already compares case-insensitively, so `IgnoreCase` there is pure cost. In PostgreSQL, index `upper(col)` to match the generated SQL.
+- `Page<T>` adds a count query with the same predicates; `Slice<T>` and `List<T>` don't.
+- A client `sort` parameter reaches `ORDER BY` unvalidated; allow-list sortable properties.
+- An entity-level `@SQLRestriction` (soft delete, tenant) is appended to every load of that entity, so its column belongs in the indexes those loads use.
+
+Keyword-to-SQL table and the method for turning the list into a minimal index set: `references/access-patterns.md`. The workflow for a whole table: `/java-backend:review-indexes`.
+
 ## Step 1: Find the expensive statements
 
 - **MySQL**: the slow query log, or the Performance Schema statement digests (`sys.statement_analysis`). `SHOW PROFILE` / `SHOW PROFILES` are deprecated in favor of the Performance Schema.
@@ -17,7 +28,7 @@ Measure first, then fix in this order: round trips (N+1), index fit, query shape
 
 ## Step 2: Read the real plan
 
-- **MySQL**: `EXPLAIN` gives estimates; `EXPLAIN ANALYZE` runs the statement and adds actual timing and row counts per iterator; `EXPLAIN FORMAT=TREE` shows the iterator tree.
+- **MySQL**: `EXPLAIN` gives estimates; `EXPLAIN ANALYZE` runs the statement and adds actual timing and row counts per iterator. Since 9.5, plain `EXPLAIN` prints the iterator tree (`Index lookup on ...`, `Sort`, `Filter`), not the `type` / `key` / `Extra` table; `EXPLAIN FORMAT=TRADITIONAL` gives the table. Mapping: `references/mysql.md`.
 - **PostgreSQL**: `EXPLAIN (ANALYZE, BUFFERS)` runs the statement and shows actual rows, time, and buffer hits and reads per node. For DML, wrap it in `BEGIN; ... ROLLBACK;`, because `ANALYZE` really executes the statement.
 - Compare estimated with actual rows. A large mismatch points to stale or missing statistics (`ANALYZE TABLE` in MySQL, `ANALYZE` in PostgreSQL) before it points to a missing index.
 
@@ -28,13 +39,16 @@ Reading plans per database: `references/mysql.md`, `references/postgresql.md`.
 Both databases use B-tree indexes by default, and the same rules apply:
 
 1. **Equality columns first, then one range or sort column.** In PostgreSQL's words, equality constraints on the leading columns plus an inequality on the first column without an equality limit the scanned part of the index; constraints on columns further right are only checked inside it.
-2. **Leftmost prefix**: an index on `(a, b, c)` serves `a`, `a, b`, and `a, b, c`, but not `b` alone. PostgreSQL 18's B-tree skip scan can sometimes use later columns without a condition on `a`.
+2. **Leftmost prefix**: an index on `(a, b, c)` serves `a`, `a, b`, and `a, b, c`, but not `b` alone; a range on `b` ends the usable prefix. `LIKE 'x%'` is a range, `LIKE '%x'` can't seek. Skip scans (PostgreSQL 18+; MySQL only when the query reads nothing but index columns) rescue some cases; don't design for them.
 3. **Sort through the index**: `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` wants `(customer_id, created_at)`. The database then reads 20 index entries instead of sorting every match.
 4. **Covering**: when the index holds every column the query needs, the table isn't read. In InnoDB, every secondary index already contains the primary key. In PostgreSQL, use `INCLUDE (...)`; index-only scans also depend on the visibility map, which `VACUUM` maintains.
 5. **Selectivity is not the ordering rule.** Order columns by how the query constrains them (equality before range), not by distinct-value counts. A low-cardinality column alone rarely makes a useful index, but it is fine as an equality prefix. In PostgreSQL, a partial index (`WHERE status = 'PENDING'`) is often better.
 6. **Every index costs writes and memory.** Remove unused and redundant indexes. In MySQL, make an index `INVISIBLE` first to test dropping it safely.
+7. **Each row found through a secondary index costs a lookup back to the table** (the InnoDB clustered index by primary key, or the PostgreSQL heap), usually a random read. That is why the optimizer scans the table instead when a predicate matches a large share of rows, and why covering a hot, narrow query (a projection, not an entity) pays off. MySQL softens it with Index Condition Pushdown and Multi-Range Read.
+8. **Locking statements need an index.** In InnoDB, `SELECT ... FOR UPDATE`, `UPDATE`, and `DELETE` lock every index record they scan. With no usable index, every row of the table is locked and inserts are blocked until commit. PostgreSQL locks only the rows a `FOR UPDATE` returns. Index the predicate of every `@Lock` query and `@Modifying` update or delete, and use a unique index when the lookup targets one row.
+9. **Index foreign keys you join, load, or cascade by.** InnoDB creates that index automatically; PostgreSQL doesn't, so a lazy `@OneToMany` load or a parent delete scans the child table.
 
-Details: `references/index-design.md`.
+Details: `references/index-design.md`; lookups, covering, and locking: `references/index-lookups.md`.
 
 ## Step 4: Fix the query shape
 
@@ -59,6 +73,7 @@ A small pool with threads waiting for it beats a large pool that overloads the d
 ## When to Apply
 
 - Reviewing repository methods, native queries, entity indexes, or migrations
+- Deciding whether a table's indexes fit the queries the code sends to it
 - A slow endpoint, a slow query log entry, or a plan to read
 - Designing indexes for new access patterns
 - Planning schema changes on large tables
@@ -73,9 +88,14 @@ A small pool with threads waiting for it beats a large pool that overloads the d
 - **MySQL materializes a CTE once per query**: even when the query references it several times. PostgreSQL inlines a non-recursive, side-effect-free CTE that is referenced once, and materializes it otherwise (override with `MATERIALIZED` / `NOT MATERIALIZED`).
 - **`COUNT(*)` vs `COUNT(1)`**: no difference in InnoDB; don't spend review comments on it.
 - **`EXPLAIN` row counts are estimates**: confirm with `EXPLAIN ANALYZE` before concluding.
+- **Expecting `type` / `Extra` columns from MySQL 9.7**: plain `EXPLAIN` prints a tree there. Read the tree, or ask for `FORMAT=TRADITIONAL`; don't ask the user to rerun because the columns are missing.
 - **Index advice from MySQL doesn't transfer verbatim**: the clustered primary key, the implicit primary key in every secondary index, and `Using index` are InnoDB concepts. PostgreSQL tables are heaps, and covering needs `INCLUDE` plus a well-vacuumed visibility map.
 - **Never `CREATE INDEX` on a busy PostgreSQL table without `CONCURRENTLY`**: it blocks all writes until it finishes.
 - **Don't invent numbers**: never predict "98% faster" or "10% slower writes"; state what to measure and how.
+- **Recommending one index per query**: list the table's other access paths first. One composite index often serves several of them through its leftmost prefix, and each extra index costs every write.
+- **Assuming a locking query without an index locks one row**: in InnoDB it locks every row it scans. Under the default REPEATABLE READ, that also blocks inserts into the gaps.
+- **Indexing `lower(email)` for a Spring Data `IgnoreCase` query on PostgreSQL**: the generated SQL compares `UPPER(...)`, so the expression index never matches.
+- **Trusting `@Table(indexes = ...)` as the schema**: it only affects schema generation. The migrations (Flyway, Liquibase) or the live database are the truth.
 
 ## Sources
 

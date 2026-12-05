@@ -13,20 +13,21 @@ If the `data-architect` agent instructions (with "Step 0: Detect the stack") are
 
 Target: `$ARGUMENTS` (a repository method, a JPQL or native query, an `EXPLAIN` output, or a file).
 
-Find the real bottleneck, then propose the smallest change that removes it, with a way to measure the result. Use the preloaded `java-backend:sql-performance` knowledge, and load `java-backend:jpa-hibernate` when the query comes from JPA.
+Find the real bottleneck, then propose the smallest change that removes it, with a way to measure the result. For a whole table or repository rather than one statement, use `/java-backend:review-indexes` instead. Use the preloaded `java-backend:sql-performance` knowledge, and load `java-backend:jpa-hibernate` when the query comes from JPA.
 
 ## Workflow
 
 ### Step 1: Establish the facts
 
 - Database and version (Step 0 of your instructions), and whether the code is JPQL, a derived query, Criteria, or native SQL.
-- The SQL actually executed: for JPA, ask for `org.hibernate.SQL` debug output or derive it from the mapping; don't assume.
+- The SQL actually executed: for JPA, ask for `org.hibernate.SQL` debug output or derive it from the mapping (`sql-performance` → `access-patterns.md` for derived-query keywords); don't assume, and say which one you did.
 - Data volume and access pattern: rows in the involved tables, how many rows the query returns, how often it runs, and its latency target. Ask when unknown; never invent numbers.
-- Existing indexes: `SHOW INDEX FROM t` (MySQL), `\d t` or `pg_indexes` (PostgreSQL), and `@Table(indexes = ...)` or migration scripts.
+- Existing indexes: `SHOW INDEX FROM t` (MySQL), `\d t` or `pg_indexes` (PostgreSQL), or the migration scripts. `@Table(indexes = ...)` only matters when the schema is generated.
+- The table's other access paths, before proposing a new index: one composite index may serve this query and others.
 
 ### Step 2: Read the plan
 
-- MySQL: `EXPLAIN ANALYZE` (or `EXPLAIN FORMAT=TREE`). PostgreSQL: `EXPLAIN (ANALYZE, BUFFERS)`, inside `BEGIN; ... ROLLBACK;` for DML.
+- MySQL: `EXPLAIN ANALYZE` (or `EXPLAIN FORMAT=TREE`, which plain `EXPLAIN` prints since 9.5; `FORMAT=TRADITIONAL` for the `type` / `key` / `Extra` table). PostgreSQL: `EXPLAIN (ANALYZE, BUFFERS)`, inside `BEGIN; ... ROLLBACK;` for DML.
 - If the user can only run plain `EXPLAIN`, say which conclusions remain estimates.
 - Compare estimated with actual rows. A large mismatch means statistics first (`ANALYZE TABLE` / `ANALYZE`).
 
@@ -36,7 +37,7 @@ Check in this order; the first match usually dominates:
 
 1. **Round trips**: N+1 from lazy associations, or one query per item in a loop → fetch join, entity graph, batch fetching, or one set-based query (`jpa-hibernate`).
 2. **Rows read vs. rows returned**: a scan or a wide range for a few rows → index fit (`sql-performance` → `index-design.md`).
-3. **Sort or temporary work**: `Using filesort` / `Sort` before a `LIMIT` → an index that delivers the order.
+3. **Sort or temporary work**: `Using filesort` (a `Sort` node in the MySQL tree) / `Sort` before a `LIMIT` → an index that delivers the order.
 4. **Query shape**: functions on indexed columns, mismatched types, large `OFFSET`, `NOT IN` with `NULL`s (`query-patterns.md`).
 5. **Too much data per row**: entities loaded for read-only views → projections.
 6. **Contention, not the query**: lock waits, long transactions, or pool exhaustion → `transactions-consistency`, `connection-pool.md`.

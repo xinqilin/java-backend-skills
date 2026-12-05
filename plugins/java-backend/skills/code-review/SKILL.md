@@ -32,7 +32,18 @@ Apply the preloaded `java-backend:jpa-hibernate` and `java-backend:transactions-
 - Remote calls inside a transaction; very long transactions
 - N+1 queries; collection fetch joins combined with pagination
 
-### 2. Avoiding over-design
+### 2. Queries and indexes
+
+Apply the preloaded `java-backend:sql-performance` knowledge to every repository method, `@Query`, Specification, and SQL string in scope, and to the migrations that define the table's indexes.
+
+- A locking query (`@Lock`, `FOR UPDATE`, `@Modifying` update or delete) whose predicate has no usable index: InnoDB then locks every row it scans
+- Derived queries that hide a function or a leading wildcard (`IgnoreCase`, `Containing`, `EndingWith`)
+- A filter plus sort that no index serves as equality columns followed by the sort column
+- A `Page<T>` whose total nobody uses, unbounded `List` results, a client `sort` without an allow-list
+- A uniqueness the code relies on (`Optional<T> findByEmail`) without a unique constraint
+- For a whole table rather than the lines in scope, recommend `/java-backend:review-indexes`
+
+### 3. Avoiding over-design
 
 **Don't abstract too early** (Rule of Three):
 ```java
@@ -71,12 +82,12 @@ class UserServiceImpl implements UserService { ... }
 class UserService { ... }
 ```
 
-### 3. Spring Boot anti-patterns
+### 4. Spring Boot anti-patterns
 
 - Field injection with `@Autowired` instead of constructor injection
 - Business logic in controllers
 
-### 4. Other quality checks
+### 5. Other quality checks
 
 - Names express intent (no cryptic abbreviations)
 - Methods are short and do one thing; nesting depth ≤ 3
@@ -90,6 +101,12 @@ class UserService { ... }
 - [ ] Transaction boundaries on the service layer, no remote calls inside
 - [ ] No `@Transactional` self-invocation
 - [ ] No N+1, no collection fetch join with pagination
+
+### Queries and indexes
+- [ ] Every locking query and `@Modifying` update/delete has a usable index on its predicate
+- [ ] No `IgnoreCase` / `Containing` / `EndingWith` on a path that must use an index
+- [ ] Filter + sort served by one index; no unvalidated client sort
+- [ ] Uniqueness the code assumes is enforced by a constraint
 
 ### Avoiding over-design
 - [ ] No premature abstraction (Rule of Three)

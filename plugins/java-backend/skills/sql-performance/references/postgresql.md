@@ -1,6 +1,6 @@
 # PostgreSQL Specifics
 
-Baseline: PostgreSQL 18 (the current release as of this writing).
+Baseline: PostgreSQL 19. Features added in 18 or 19 are marked.
 
 ## Reading EXPLAIN
 
@@ -27,6 +27,7 @@ ROLLBACK;
 - An `UPDATE` writes a new row version, and the old one stays until `VACUUM` removes it once no transaction can see it. Long-running transactions hold back that cleanup.
 - **HOT updates** (heap-only tuples) avoid creating new index entries when the update changes no indexed column (BRIN, a summarizing index, excepted) and the page has free space for the new version. Lowering a table's `fillfactor` leaves room for HOT updates on update-heavy tables. `pg_stat_all_tables` reports HOT vs. non-HOT updates.
 - Implication for design: indexing a frequently updated column (`updated_at`, `status`) disables HOT for those updates, so every update also writes index entries.
+- `VACUUM` makes dead space reusable but rarely returns it to the operating system. To shrink a bloated table, PostgreSQL 19's `REPACK` rewrites it and its indexes; it replaces `VACUUM FULL` and `CLUSTER`, which remain for compatibility. Plain `REPACK` holds an `ACCESS EXCLUSIVE` lock for the whole rewrite, blocking reads and writes, as `VACUUM FULL` always did. `REPACK (CONCURRENTLY)` takes that lock only for the final swap, but needs a primary key or an index-based replica identity, can't run inside a transaction block, and isn't MVCC-safe: a transaction whose snapshot predates it sees the table as empty afterwards.
 
 ## Index types
 
@@ -54,14 +55,16 @@ CREATE INDEX CONCURRENTLY idx_orders_customer ON orders (customer_id);
 
 ## Sources
 
-- PostgreSQL 18, Using EXPLAIN: https://www.postgresql.org/docs/current/using-explain.html
-- PostgreSQL 18, EXPLAIN (DML with `BEGIN`/`ROLLBACK`): https://www.postgresql.org/docs/current/sql-explain.html
-- PostgreSQL 18, pg_stat_statements: https://www.postgresql.org/docs/current/pgstatstatements.html
-- PostgreSQL 18, Heap-Only Tuples (HOT): https://www.postgresql.org/docs/current/storage-hot.html
-- PostgreSQL 18, Combining Multiple Indexes: https://www.postgresql.org/docs/current/indexes-bitmap-scans.html
-- PostgreSQL 18, Index-Only Scans and Covering Indexes: https://www.postgresql.org/docs/current/indexes-index-only-scans.html
-- PostgreSQL 18, CREATE INDEX (`CONCURRENTLY`, invalid indexes): https://www.postgresql.org/docs/current/sql-createindex.html
-- PostgreSQL 18, ALTER TABLE (`ADD COLUMN` with defaults): https://www.postgresql.org/docs/current/sql-altertable.html
-- PostgreSQL 18, Client Connection Defaults (`lock_timeout`): https://www.postgresql.org/docs/current/runtime-config-client.html
-- PostgreSQL 18, Range Types (exclusion constraints with `btree_gist`): https://www.postgresql.org/docs/current/rangetypes.html
+- PostgreSQL 19, Using EXPLAIN: https://www.postgresql.org/docs/19/using-explain.html
+- PostgreSQL 19, EXPLAIN (DML with `BEGIN`/`ROLLBACK`): https://www.postgresql.org/docs/19/sql-explain.html
+- PostgreSQL 19, pg_stat_statements: https://www.postgresql.org/docs/19/pgstatstatements.html
+- PostgreSQL 19, Heap-Only Tuples (HOT): https://www.postgresql.org/docs/19/storage-hot.html
+- PostgreSQL 19, Combining Multiple Indexes: https://www.postgresql.org/docs/19/indexes-bitmap-scans.html
+- PostgreSQL 19, Index-Only Scans and Covering Indexes: https://www.postgresql.org/docs/19/indexes-index-only-scans.html
+- PostgreSQL 19, CREATE INDEX (`CONCURRENTLY`, invalid indexes): https://www.postgresql.org/docs/19/sql-createindex.html
+- PostgreSQL 19, ALTER TABLE (`ADD COLUMN` with defaults): https://www.postgresql.org/docs/19/sql-altertable.html
+- PostgreSQL 19, Client Connection Defaults (`lock_timeout`): https://www.postgresql.org/docs/19/runtime-config-client.html
+- PostgreSQL 19, REPACK (`CONCURRENTLY`, locks, restrictions): https://www.postgresql.org/docs/19/sql-repack.html
+- PostgreSQL 19, Routine Vacuuming (space returned to the operating system): https://www.postgresql.org/docs/19/routine-vacuuming.html
+- PostgreSQL 19, Range Types (exclusion constraints with `btree_gist`): https://www.postgresql.org/docs/19/rangetypes.html
 - Flyway, `executeInTransaction` and PostgreSQL lock settings: https://github.com/flyway/flyway/tree/main/documentation/Reference

@@ -137,8 +137,8 @@ class TransferFacade {
 - Spring Data JPA, Locking: https://docs.spring.io/spring-data/jpa/reference/jpa/locking.html
 - Spring Framework 7, Resilience features (`@Retryable`, `@EnableResilientMethods`): https://docs.spring.io/spring-framework/reference/core/resilience.html
 - Spring Framework Javadoc, `org.springframework.dao` exception hierarchy: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/dao/package-summary.html
-- MySQL 8.4, Locking Reads (`NOWAIT`, `SKIP LOCKED`): https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html
-- MySQL 8.4, Transaction Isolation Levels (gap and next-key locks): https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html
-- PostgreSQL 18, Client Connection Defaults (`lock_timeout`): https://www.postgresql.org/docs/current/runtime-config-client.html
-- PostgreSQL 18, Range Types, constraints on ranges (`btree_gist` example): https://www.postgresql.org/docs/current/rangetypes.html
-- PostgreSQL 18, Serialization Failure Handling: https://www.postgresql.org/docs/current/mvcc-serialization-failure-handling.html
+- MySQL 9.7, Locking Reads (`NOWAIT`, `SKIP LOCKED`): https://dev.mysql.com/doc/refman/9.7/en/innodb-locking-reads.html
+- MySQL 9.7, Transaction Isolation Levels (gap and next-key locks): https://dev.mysql.com/doc/refman/9.7/en/innodb-transaction-isolation-levels.html
+- PostgreSQL 19, Client Connection Defaults (`lock_timeout`): https://www.postgresql.org/docs/19/runtime-config-client.html
+- PostgreSQL 19, Range Types, constraints on ranges (`btree_gist` example): https://www.postgresql.org/docs/19/rangetypes.html
+- PostgreSQL 19, Serialization Failure Handling: https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html

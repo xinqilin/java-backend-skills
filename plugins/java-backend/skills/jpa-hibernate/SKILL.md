@@ -7,7 +7,7 @@ allowed-tools: Read, Grep, Glob
 
 # JPA and Hibernate
 
-Spring Boot 4.1 manages Hibernate ORM 7.4; Spring Boot 4.0 manages 7.2, and 3.5 manages 6.6. Several behaviors below changed between those versions, so check the project's Hibernate version before advising.
+Spring Boot 4.2 and 4.1 manage Hibernate ORM 7.4; Spring Boot 4.0 manages 7.2, and 3.5 manages 6.6. Several behaviors below changed between those versions, so check the project's Hibernate version before advising.
 
 ## The persistence context decides what SQL runs
 
@@ -22,7 +22,7 @@ Spring Boot 4.1 manages Hibernate ORM 7.4; Spring Boot 4.0 manages 7.2, and 3.5 
 - **Fetching two `List` collections in one query** fails with `MultipleBagFetchException` ("cannot simultaneously fetch multiple bags"). Fetch one collection per query, or use batch fetching.
 - **Collection fetch join + pagination**:
   - Hibernate before 7.4 (Spring Boot 3.x and 4.0) applies the limit **in memory** after loading every matching row.
-  - Hibernate 7.4 (Spring Boot 4.1) applies it in the database on databases that support limits in subqueries, which includes MySQL and PostgreSQL.
+  - Hibernate 7.4 (Spring Boot 4.1 and 4.2) applies it in the database on databases that support limits in subqueries, which includes MySQL and PostgreSQL.
   - Set `hibernate.query.fail_on_pagination_over_collection_fetch=true` to turn any remaining in-memory case into an error. For portable code, page the ids first, then fetch by id.
 - **Projections** for read-only views: interface or record/DTO projections select only the needed columns and create no managed entities.
 

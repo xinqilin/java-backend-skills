@@ -93,7 +93,7 @@ Keep pipelines short, and give intermediate results names. A loop is clearer whe
 - Java SE API, `Stream.toList`: https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Stream.html
 - Java SE API, `ForkJoinPool` (common pool): https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ForkJoinPool.html
 - Spring Data JPA reference, Streaming Query Results: https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html
-- Spring Data JPA 4.1.1 source, `JpaQueryExecution.StreamExecution`: https://github.com/spring-projects/spring-data-jpa/blob/4.1.1/spring-data-jpa/src/main/java/org/springframework/data/jpa/repository/query/JpaQueryExecution.java
+- Spring Data JPA 4.2.0 source, `JpaQueryExecution.StreamExecution`: https://github.com/spring-projects/spring-data-jpa/blob/4.2.0/spring-data-jpa/src/main/java/org/springframework/data/jpa/repository/query/JpaQueryExecution.java
 - Hibernate ORM 7.4 User Guide (`getResultStream`, the `Session` is single-threaded): https://docs.hibernate.org/orm/7.4/userguide/html_single/
 - pgJDBC, Getting results based on a cursor: https://jdbc.postgresql.org/documentation/query/
 - MySQL Connector/J, JDBC API Implementation Notes (ResultSet streaming, `useCursorFetch`): https://dev.mysql.com/doc/connector-j/en/connector-j-reference-implementation-notes.html
