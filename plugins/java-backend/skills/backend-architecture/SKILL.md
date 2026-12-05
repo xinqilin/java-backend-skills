@@ -1,6 +1,6 @@
 ---
 name: backend-architecture
-description: Schema changes across rolling deploys (expand/contract, backfills, partitioning), caches in front of the database, timeouts and retries for outbound calls, and API contracts (paging, errors, versioning, idempotency keys) in Spring Boot services. Use when reviewing or designing migrations, caching, HTTP clients, or endpoints.
+description: Spring Boot 4 and Spring Framework 7 behavior behind @Cacheable / @CacheEvict on Redis, @Retryable, RestClient timeouts, Flyway migrations during rolling deploys, and endpoints returning Page (errors, versioning, Idempotency-Key). Use when code or a design touches caching, outbound calls, schema migrations, or REST endpoints.
 user-invocable: false
 allowed-tools: Read, Grep, Glob
 ---
@@ -29,7 +29,7 @@ Details: `references/caching.md`.
 
 - Update the database, then evict the entry; don't put the new value. Evict after the commit, and give every entry a TTL, which bounds the staleness that remains.
 - Spring: `@CacheEvict` evicts when the method returns, which is before the commit when a caller's transaction is still open. On a method that is itself `@Transactional`, the order of the cache and transaction advice is undefined unless `order` is set. `TransactionAwareCacheDecorator` defers the eviction to after the commit either way (`RedisCacheManager.builder(...).transactionAware()`); Spring Boot doesn't turn it on.
-- `@Cacheable(sync = true)` serializes misses only inside one JVM, and not at all with Spring Data Redis's default (non-locking) cache writer.
+- `@Cacheable(sync = true)` only asks the cache to lock an entry while one caller loads it. Caffeine does, inside one JVM. Spring Boot's Redis cache doesn't: its default writer takes no lock, so concurrent misses for one key all load, on the same instance and on every other.
 - Spring Boot's Redis cache never expires entries unless `spring.cache.redis.time-to-live` is set. Add jitter with a `TtlFunction` so entries written together don't expire together.
 - Don't cache data that feeds a write decision, or JPA entities (detached, lazy associations throw).
 
@@ -66,7 +66,7 @@ Details: `references/api-design.md`.
 
 - **Renaming a column in one migration**: every instance still running the old version fails, even though MySQL renames the column instantly.
 - **Assuming `@CacheEvict` runs after the commit**: inside a caller's transaction it runs before the commit, and on a `@Transactional` method the advice order is undefined. A concurrent read can then put the old value back; use a transaction-aware cache manager.
-- **Treating `sync = true` as stampede protection across instances**: it is per JVM, and with the default Redis cache writer it doesn't lock at all.
+- **Saying `sync = true` serializes loads within one instance on Redis**: with Spring Boot's Redis cache it locks nothing, in one JVM or across them. Only providers that lock per entry (Caffeine) serialize, and only per JVM.
 - **Leaving `@Retryable` at its defaults**: it retries every exception, including 4xx responses and non-idempotent calls.
 - **Recommending Spring Retry (`org.springframework.retry`) on Spring Boot 4**: Boot no longer manages it; use Spring Framework 7's `@Retryable` and `RetryTemplate`.
 - **Assuming HTTP clients have sane default timeouts**: Spring Boot sets none.

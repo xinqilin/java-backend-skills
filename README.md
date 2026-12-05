@@ -85,22 +85,22 @@ claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model ha
 
 Run it from a regular terminal. Inside Claude Code's sandbox every run fails at setup with `EPERM`, because the harness creates its temporary directories under `/tmp`.
 
-Results of 2026-12-05 (plugin 2.3.0, Claude Code 2.1.337, `--model sonnet`, judge `haiku`, 90 runs, $4.60). The ten cases not listed scored 1.00 with and without the plugin:
+Results of 2026-12-05 (plugin 2.3.0, Claude Code 2.1.337, `--model sonnet`, judge `haiku`, 90 runs, $4.60). The eleven cases not listed scored 1.00 with and without the plugin:
 
 | Case | With plugin | Without | Δ |
 |------|-------------|---------|---|
-| `retryable-charge` | 1.00 | 0.67 | +0.33 |
-| `page-json-contract` | 0.67 | 0.83 | −0.17 |
-| `replica-read-your-writes-pg19` | 0.50 | 0.67 | −0.17 |
-| `redis-sync-stampede` | 0.50 | 0.50 | 0.00 |
+| `redis-sync-stampede` | 1.00 | 0.50 | +0.50 |
+| `page-json-contract` | 1.00 | 0.67 | +0.33 |
+| `retryable-charge` | 0.89 | 0.56 | +0.33 |
 | `write-test-boot4` | 0.75 | 0.75 | 0.00 |
 
-Mean Δ across the fifteen cases: 0.00. What that does and doesn't show:
+Mean Δ across the fifteen cases: +0.08. What that does and doesn't show:
 
 - The core pitfalls are no longer a test: Sonnet answers them without the plugin. They stay as regression checks.
-- The plugin helps when its knowledge is loaded and the answer depends on a recent fact. In `retryable-charge`, every run with the plugin loaded a skill and stated that Spring Framework 7 applies `@Retryable` outside `@Transactional`, so every attempt is a new transaction that sends the charge again. The runs without it found most of the other risks (retrying every exception, the call inside the transaction, no timeouts) but none stated that ordering; one said to confirm it with a test.
-- The cases ask in plain words, so they measure whether knowledge loads on its own, and often it doesn't. No run of `redis-sync-stampede` loaded a skill, and every run in both arms treated `sync = true` as a lock within each instance, which Spring Data Redis's default cache writer doesn't provide. In `page-json-contract`, the one run that loaded a skill passed every grader. The review commands don't depend on this: their agents start with the knowledge preloaded.
-- A difference of ±0.17 is one run in three, within the noise of three runs.
+- The plugin leads where the answer depends on a recent, version-specific fact and its knowledge loads. In `redis-sync-stampede`, every run with the plugin said that Spring Boot's Redis cache takes no lock for `sync = true`, not even within one instance; no run without it did, and two of them said `sync = true` protects a single JVM or instance. In `retryable-charge`, every run with the plugin stated that Spring Framework 7 applies `@Retryable` outside `@Transactional`, so each attempt is a new transaction that sends the charge again; its one miss is the timeout regex, which that run's wording ("connect or read timeout") didn't match. In `page-json-contract`, every run with the plugin recommended `PagedModel` or `VIA_DTO`; two of three without it didn't.
+- An earlier run the same day scored a mean Δ of 0.00. Knowledge skills often didn't load on a plain question, and when the cache rule did load, its wording about `sync = true` was misread. The skill descriptions now lead with the annotations and APIs found in code, the PostgreSQL 19 `WAIT FOR LSN` rule moved from a reference file into the skill, and the `sync = true` rule was rewritten.
+- Knowledge still doesn't always load on its own: no run of `lost-update-mysql`, `locking-read-no-index`, or `rename-column-rolling-deploy` loaded a skill (they pass anyway). The review commands don't depend on this: their agents start with the knowledge preloaded.
+- A difference of ±0.17 is one run in three, within the noise of three runs. `replica-read-your-writes-pg19` shows it: the baseline named `WAIT FOR LSN` in three of three runs here and in one of three in the earlier run.
 - `write-test-boot4` scores 0.75 in both arms: every run added a test for a non-numeric id (400 from Spring MVC), which the judge counts as a scenario the controller doesn't produce.
 
 ## FAQ

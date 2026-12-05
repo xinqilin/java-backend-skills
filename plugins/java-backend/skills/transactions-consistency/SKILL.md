@@ -1,6 +1,6 @@
 ---
 name: transactions-consistency
-description: Transactions, isolation anomalies (lost update, write skew, phantoms), and how MySQL InnoDB and PostgreSQL actually behave, with Spring Data JPA guards and retries; DDIA patterns (idempotency, outbox, replica lag). Use when code writes shared rows, or a design must stay consistent under concurrency.
+description: @Transactional read-modify-write, @Version, @Lock, and isolation anomalies (lost update, write skew, phantoms) as MySQL InnoDB and PostgreSQL actually behave; idempotency keys, outbox, read replicas and read-your-writes. Use when code writes shared rows, reads from a replica, or a design must stay consistent under concurrency.
 user-invocable: false
 allowed-tools: Read, Grep, Glob
 ---
@@ -62,7 +62,7 @@ Ideas from *Designing Data-Intensive Applications* (Kleppmann), applied to Sprin
 
 - **Idempotency key**: store the client's key under a unique constraint in the same transaction as the effect.
 - **Transactional outbox**: write the event row in the same transaction as the state change and relay it afterwards; never write to the database and a broker as two separate steps.
-- **Replica lag**: reads routed to a replica can miss the user's own write (read-your-writes).
+- **Replica lag**: reads routed to a replica can miss the user's own write. For read-your-writes without moving the reads to the primary, carry the write's LSN (`pg_current_wal_insert_lsn()` after the commit) with the user; on a PostgreSQL 19 replica, run `WAIT FOR LSN '<lsn>' WITH (TIMEOUT '...', NO_THROW)` before the read, outside a transaction or as its first statement, and fall back to the primary on `timeout`.
 - **Hot keys**: a single counter row that every request updates serializes all of them.
 
 Details: `references/distributed-data.md`.

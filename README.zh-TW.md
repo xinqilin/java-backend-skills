@@ -85,22 +85,22 @@ claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model ha
 
 請在一般的 terminal 執行。在 Claude Code 的 sandbox 裡，每次執行都會在準備階段因 `EPERM` 失敗，因為 harness 會在 `/tmp` 底下建立暫存目錄。
 
-2026-12-05 的結果（plugin 2.3.0、Claude Code 2.1.337、`--model sonnet`、judge 用 `haiku`，共 90 次執行，$4.60）。沒列出的 10 個 case，裝不裝 plugin 都是 1.00：
+2026-12-05 的結果（plugin 2.3.0、Claude Code 2.1.337、`--model sonnet`、judge 用 `haiku`，共 90 次執行，$4.60）。沒列出的 11 個 case，裝不裝 plugin 都是 1.00：
 
 | Case | 裝 plugin | 不裝 | Δ |
 |------|-----------|------|---|
-| `retryable-charge` | 1.00 | 0.67 | +0.33 |
-| `page-json-contract` | 0.67 | 0.83 | −0.17 |
-| `replica-read-your-writes-pg19` | 0.50 | 0.67 | −0.17 |
-| `redis-sync-stampede` | 0.50 | 0.50 | 0.00 |
+| `redis-sync-stampede` | 1.00 | 0.50 | +0.50 |
+| `page-json-contract` | 1.00 | 0.67 | +0.33 |
+| `retryable-charge` | 0.89 | 0.56 | +0.33 |
 | `write-test-boot4` | 0.75 | 0.75 | 0.00 |
 
-15 個 case 的平均 Δ 是 0.00。這代表什麼、不代表什麼：
+15 個 case 的平均 Δ 是 +0.08。這代表什麼、不代表什麼：
 
 - 核心陷阱已經考不倒模型：不裝 plugin 的 Sonnet 也答得出來。這些 case 留著當回歸測試。
-- 當 plugin 的知識有被載入，而且答案取決於較新的事實時，plugin 就有幫助。在 `retryable-charge` 裡，裝 plugin 的每次執行都載入了 skill，並明確指出 Spring Framework 7 的 `@Retryable` 包在 `@Transactional` 外層，所以每次重試都是新的 transaction，會再送出一次扣款。不裝 plugin 的執行也找到了其他大部分風險（什麼 exception 都重試、在 transaction 裡呼叫外部服務、沒有 timeout），但沒有一次講出這個順序，其中一次還說要寫測試確認。
-- 這些 case 是用一般的問句提問，量的是知識會不會自動載入，而它常常不會。`redis-sync-stampede` 沒有任何一次載入 skill，兩組的每次執行都把 `sync = true` 當成每個 instance 內有鎖，但 Spring Data Redis 預設的 cache writer 並不提供這個鎖。`page-json-contract` 裡唯一載入 skill 的那次，所有 grader 都通過。審查指令不受這點影響：它們的 agent 一開始就預先載入了相關知識。
-- ±0.17 的差距等於 3 次裡差 1 次，在只跑 3 次的雜訊範圍內。
+- 當答案取決於較新、和版本有關的事實，而且 plugin 的知識有被載入時，plugin 就領先。在 `redis-sync-stampede` 裡，裝 plugin 的每次執行都指出 Spring Boot 的 Redis 快取在 `sync = true` 時完全不上鎖，連單一 instance 內也不會；不裝 plugin 的執行沒有一次講到這點，其中 2 次還說 `sync = true` 能保護單一 JVM 或 instance。在 `retryable-charge` 裡，裝 plugin 的每次執行都明確指出 Spring Framework 7 的 `@Retryable` 包在 `@Transactional` 外層，所以每次重試都是新的 transaction，會再送出一次扣款；唯一的失分是 timeout 的 regex，那次答案寫的是「connect or read timeout」，沒被比對到。在 `page-json-contract` 裡，裝 plugin 的每次執行都建議改用 `PagedModel` 或 `VIA_DTO`；不裝的 3 次中有 2 次沒有。
+- 同一天稍早的一次執行，平均 Δ 是 0.00。直接提問時知識 skill 常常沒被載入，而快取規則被載入時，關於 `sync = true` 的那句話又被誤讀。之後 skill 的 description 改成以程式碼裡會出現的 annotation 和 API 開頭，PostgreSQL 19 `WAIT FOR LSN` 的規則從 reference 檔移進 skill 本身，`sync = true` 的規則也重寫了。
+- 知識仍然不一定會自動載入：`lost-update-mysql`、`locking-read-no-index`、`rename-column-rolling-deploy` 沒有任何一次載入 skill（不過這些 case 本來就會通過）。審查指令不受這點影響：它們的 agent 一開始就預先載入了相關知識。
+- ±0.17 的差距等於 3 次裡差 1 次，在只跑 3 次的雜訊範圍內。`replica-read-your-writes-pg19` 就是例子：不裝 plugin 時，這次 3 次都提到 `WAIT FOR LSN`，稍早那次只有 1 次。
 - `write-test-boot4` 兩組都是 0.75：每次都多寫了「id 不是數字時回 400」的測試（由 Spring MVC 產生），judge 把它算成 controller 沒有的情境。
 
 ## 常見問題

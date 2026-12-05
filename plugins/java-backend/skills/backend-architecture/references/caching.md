@@ -24,7 +24,7 @@ A cache is a second copy of data whose source of truth is the database. Every ru
 
 - By default nothing locks: many concurrent misses for one key all load from the database.
 - `@Cacheable(sync = true)` asks the provider to let one caller compute the entry while the others wait. The cache managers that ship with Spring Framework (Caffeine, `ConcurrentMapCacheManager`) support it, inside one JVM: N instances still load up to N times.
-- **Spring Data Redis's default cache writer doesn't lock**, so with Boot's auto-configured Redis cache, `sync = true` doesn't stop concurrent loads. `RedisCacheWriter.lockingRedisCacheWriter(...)` does lock, but per cache, not per entry: every miss in that cache waits for the others, across all instances.
+- **Spring Data Redis's default cache writer doesn't lock**, and the cache aspect adds no lock of its own: it hands the loader to the cache. So with Boot's auto-configured Redis cache, `sync = true` doesn't stop concurrent loads, not even between threads of one instance. `RedisCacheWriter.lockingRedisCacheWriter(...)` does lock, but per cache, not per entry: every miss in that cache waits for the others, across all instances.
 - Entries written at the same time with the same TTL expire at the same time. Spring Data Redis computes a TTL per entry through `RedisCacheWriter.TtlFunction` (`getTimeToLive(key, value)`, since 3.2), which can add jitter.
 - In Boot, `spring.cache.redis.time-to-live` unset means **entries never expire**.
 
@@ -46,6 +46,7 @@ A cache is a second copy of data whose source of truth is the database. Every ru
 - Spring Framework 7.1 reference, Resilience Features (retry advice outside cache advice): https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/core/resilience.adoc
 - Spring Framework 7.1.0 source, `TransactionAwareCacheDecorator`, `AbstractTransactionSupportingCacheManager` (extended by `JCacheCacheManager`): https://github.com/spring-projects/spring-framework/tree/v7.1.0/spring-context-support/src/main/java/org/springframework/cache/transaction
 - Spring Framework 7.1.0 source, `CaffeineCacheManager` (`allowNullValues`): https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-context-support/src/main/java/org/springframework/cache/caffeine/CaffeineCacheManager.java
+- Spring Framework 7.1.0 source, `CacheAspectSupport` (`sync` delegates to `Cache.get(key, valueLoader)` without a lock of its own): https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-context/src/main/java/org/springframework/cache/interceptor/CacheAspectSupport.java
 - Spring Data Redis 4.2.0 source, `RedisCacheManager` (non-locking writer by default, `transactionAware()`) and `DefaultRedisCacheWriter` (locks only in the locking writer): https://github.com/spring-projects/spring-data-redis/tree/4.2.0/src/main/java/org/springframework/data/redis/cache
 - Spring Data Redis reference, Redis Cache (locking per cache, `TtlFunction`): https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html
 - Spring Boot 4.2 reference, Caching (`RedisCacheManagerBuilderCustomizer`): https://docs.spring.io/spring-boot/4.2/reference/io/caching.html
