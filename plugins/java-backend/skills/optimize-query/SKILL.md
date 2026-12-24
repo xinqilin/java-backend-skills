@@ -2,7 +2,7 @@
 name: optimize-query
 description: Analyze slow SQL or Spring Data JPA queries on MySQL or PostgreSQL using execution plans, indexes, and fetch strategy. Use when the user asks to optimize a query, read an EXPLAIN plan, or fix a database bottleneck.
 argument-hint: "[file-or-query]"
-allowed-tools: Read, Grep, Glob, Bash
+allowed-tools: Read, Grep, Glob
 context: fork
 agent: java-backend:data-architect
 ---
@@ -13,22 +13,24 @@ If the `data-architect` agent instructions (with "Step 0: Detect the stack") are
 
 Target: `$ARGUMENTS` (a repository method, a JPQL or native query, an `EXPLAIN` output, or a file).
 
-Find the real bottleneck, then propose the smallest change that removes it, with a way to measure the result. For a whole table or repository rather than one statement, use `/java-backend:review-indexes` instead. Use the preloaded `java-backend:sql-performance` knowledge, and load `java-backend:jpa-hibernate` when the query comes from JPA.
+Find the real bottleneck, then propose the smallest change that removes it, with a way to measure the result. For a whole table or repository rather than one statement, use `/java-backend:review-indexes` instead. Use the preloaded `java-backend:sql-performance` knowledge, and `java-backend:jpa-hibernate` when the query comes from JPA.
+
+This runs in the background and can't ask the user anything. When a fact is missing, continue with a stated assumption and list the missing input at the end, with the exact command that produces it. If no query was given at all, say what to pass and stop.
 
 ## Workflow
 
 ### Step 1: Establish the facts
 
 - Database and version (Step 0 of your instructions), and whether the code is JPQL, a derived query, Criteria, or native SQL.
-- The SQL actually executed: for JPA, ask for `org.hibernate.SQL` debug output or derive it from the mapping (`sql-performance` → `access-patterns.md` for derived-query keywords); don't assume, and say which one you did.
-- Data volume and access pattern: rows in the involved tables, how many rows the query returns, how often it runs, and its latency target. Ask when unknown; never invent numbers.
+- The SQL actually executed: for JPA, take it from `org.hibernate.SQL` debug output if the user gave it, otherwise derive it from the mapping (`sql-performance` → `access-patterns.md` for derived-query keywords), and say which one you did.
+- Data volume and access pattern: rows in the involved tables, how many rows the query returns, how often it runs, and its latency target. Mark what is unknown and say how the answer changes with it; never invent numbers.
 - Existing indexes: `SHOW INDEX FROM t` (MySQL), `\d t` or `pg_indexes` (PostgreSQL), or the migration scripts. `@Table(indexes = ...)` only matters when the schema is generated.
 - The table's other access paths, before proposing a new index: one composite index may serve this query and others.
 
 ### Step 2: Read the plan
 
 - MySQL: `EXPLAIN ANALYZE` (or `EXPLAIN FORMAT=TREE`, which plain `EXPLAIN` prints since 9.5; `FORMAT=TRADITIONAL` for the `type` / `key` / `Extra` table). PostgreSQL: `EXPLAIN (ANALYZE, BUFFERS)`, inside `BEGIN; ... ROLLBACK;` for DML.
-- If the user can only run plain `EXPLAIN`, say which conclusions remain estimates.
+- Without a plan, predict the access path from the schema and mark it as predicted; with only a plain `EXPLAIN`, say which conclusions remain estimates.
 - Compare estimated with actual rows. A large mismatch means statistics first (`ANALYZE TABLE` / `ANALYZE`).
 
 ### Step 3: Classify the problem
@@ -48,7 +50,7 @@ For each recommendation, give:
 
 - The change: SQL or index DDL, plus the JPA change (repository method, `@Table(indexes = ...)`, or migration).
 - Why it works, in terms of the plan.
-- How to roll it out safely on a large table (`mysql.md` / `postgresql.md`: online DDL, `CONCURRENTLY`, `lock_timeout`).
+- How to roll it out safely on a large table (`mysql.md` / `postgresql.md`: online DDL; a short `lock_timeout` for plain DDL, none for `CONCURRENTLY`).
 - How to verify: the plan you expect afterwards, and what to measure before and after.
 
 ## Output format
@@ -75,6 +77,9 @@ What the plan shows, and why.
 
 ## Verification
 Statements to run before and after, and the metric that proves the improvement.
+
+## Assumptions and missing input
+What you assumed, how the recommendation changes if it is wrong, and the command that would settle it.
 ```
 
 ## When to Apply

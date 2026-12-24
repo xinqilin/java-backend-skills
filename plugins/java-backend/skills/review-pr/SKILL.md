@@ -2,7 +2,7 @@
 name: review-pr
 description: Review a GitHub pull request (by number, via gh) or a branch diff in a Java/Spring Boot repository. Use when the user asks to review a PR or compare branches before merging.
 argument-hint: "[pr-number | compare-branch] [base-branch]"
-allowed-tools: Read, Grep, Glob, Bash
+allowed-tools: Read, Grep, Glob, Bash(gh pr view *), Bash(gh pr diff *), Bash(gh repo view *)
 context: fork
 agent: java-backend:code-reviewer
 ---
@@ -11,15 +11,7 @@ agent: java-backend:code-reviewer
 
 If the `code-reviewer` agent instructions (with "Step 0: Detect the stack") are not already in your context, as in Codex, where plugin agents do not load: read `../../agents/code-reviewer.md` (relative to this SKILL.md, not the working directory) and follow it, then read the SKILL.md of each skill in its `skills:` list (`java-backend:<skill>` is `../<skill>/SKILL.md`).
 
-Review pull request changes to senior-engineer standards.
-
 Arguments: `$ARGUMENTS`
-
-Two modes:
-1. **GitHub PR mode**: a number (`123` or `#123`) → `gh pr view` + `gh pr diff`
-2. **Branch comparison mode**: a branch name or nothing → `git diff`
-
-## Parameter usage
 
 ```text
 /java-backend:review-pr 123                    # GitHub PR #123
@@ -28,97 +20,67 @@ Two modes:
 /java-backend:review-pr feature-auth develop   # feature-auth vs develop
 ```
 
-**Auto-detection**: a pure number means GitHub PR mode; anything else means branch comparison mode. When no base branch is given, use the repository's default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`, or `gh repo view --json defaultBranchRef`); never assume `master` or `main`.
+A number (`123` or `#123`) means a GitHub PR; anything else means a branch comparison. Without a base branch, use the repository's default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`, or `gh repo view --json defaultBranchRef`); never assume `master` or `main`.
 
 ## Workflow
 
-### Step 1: Gather information
+### Step 1: Gather the change
 
-**GitHub PR mode**: `gh pr view <PR_NUMBER> --json number,title,body,state,author,baseRefName,headRefName,additions,deletions,changedFiles,commits` and `gh pr diff <PR_NUMBER>`.
+- **GitHub PR**: `gh pr view <n> --json number,title,body,state,author,baseRefName,headRefName,headRefOid,additions,deletions,changedFiles,commits,reviews,comments`, then `gh pr diff <n>`.
+- **Branch comparison**: `git diff <base>...<compare> --stat`, `git log --oneline --no-merges <base>..<compare>`, then `git diff <base>...<compare>`.
 
-**Branch comparison mode**: `git diff <base>...<compare> --name-status`, `git diff <base>...<compare> --stat`, `git log --oneline --no-merges <base>..<compare>`, then the full `git diff <base>...<compare>`.
+The working tree may be on another branch. To read a changed file in full, take it from the PR's side: `git show <headRefOid>:<path>`. If that commit isn't local, run `git fetch origin pull/<n>/head` first. Never switch the user's branch.
 
-### Step 2: Categorize changed files
+Start from what the PR claims to do. Skip points that earlier reviews in the PR already settled.
 
-From `--name-status`: Added (A), Modified (M), Deleted (D), Renamed (R).
+### Step 2: Review the code
 
-Focus on `.java` files, entity and repository changes, and migration scripts. Mention configuration changes (`.yml`, `.properties`) that alter JPA, datasource, or transaction behavior.
+Cover the same areas as `/java-backend:code-review`: read `../code-review/SKILL.md` (relative to this SKILL.md, whose directory is `${CLAUDE_SKILL_DIR}`) for "What to cover" and its Gotchas.
 
-### Step 3: Code quality review
+Judge the changed lines, and read enough around them to do it: the whole method, the entity, the migrations, and the other writers of the same rows. A problem that was there before the PR is worth one line under "Outside this PR", unless the PR makes it worse.
 
-Apply the same standards as `/java-backend:code-review`: data access and transactions, over-design, naming, method design, exception handling, Spring Boot practices, performance.
+### Step 3: PR-specific checks
 
-**Review the changed lines, but read enough surrounding code to judge them.**
-
-### Step 4: PR-specific checks
-
-#### Tests
-- New features have corresponding tests
-- Bug fixes have a regression test
-- `OrderService.java` changed → `OrderServiceTest.java` should change too
-
-#### Queries, indexes, and migrations
-- A new or changed repository method, `@Query`, Specification, or SQL string: which index serves it? Check the migrations in the PR and the existing ones; apply `sql-performance` Step 0 and Step 3
-- A new locking query or `@Modifying` update/delete: its predicate needs a usable index (InnoDB locks every scanned row)
-- A new migration: online-safe on a large table (MySQL `ALGORITHM`/`LOCK` and metadata locks; PostgreSQL `CONCURRENTLY` in a non-transactional script, `lock_timeout`), and never an edit to an already-applied migration
-- An index dropped or replaced: no remaining access path depends on it
-- A migration that ships with a rolling deploy: it must work with the version still running (no drop or rename of a column that version maps; a new `NOT NULL` column needs a default). Split it with expand and contract (`backend-architecture`)
-- New caching, HTTP client, or endpoint code: evictions after commit and a TTL, explicit timeouts, retries only for idempotent calls, bounded page sizes (`backend-architecture`)
-
-#### Breaking changes
-- Removed public methods or changed signatures
-- Renamed fields in DTOs or entities, column or table renames
-- Changed API endpoints or request/response formats
-
-#### Unrelated changes
-- Files that don't belong in this PR
-- Formatting-only changes in unrelated files
-
-#### Debug and TODO leftovers
-```bash
-git diff <base>...<compare> | grep -E "System.out.println|printStackTrace|TODO|FIXME|XXX"
-```
-
-#### Documentation
-- Public API changes reflected in docs
-- New dependencies explained
+- **Does it do what it claims?** Missing cases, or behavior the description doesn't mention.
+- **Tests**: new behavior has a test that would fail without the change, and a bug fix has a regression test. Check that the tests assert something real, not only that they exist.
+- **Queries and indexes**: for each new or changed query, name the index that serves it, in this PR's migrations or earlier ones. For a dropped or replaced index, check that no remaining query needs it.
+- **Migrations**: never an edit to an applied one. Safe on a large live table: MySQL `ALGORITHM`/`LOCK` and metadata locks; PostgreSQL a short `lock_timeout` for plain DDL, and `CONCURRENTLY` in a non-transactional script without a short timeout, and not under Flyway's transactional lock (`spring.flyway.postgresql.transactional-lock=false`). Works with the version that is still running during the deploy.
+- **Compatibility**: removed or renamed public methods, endpoints, JSON fields, enum values, or message formats that a client or the previous version still uses. A Boot 3 to 4 upgrade changes the JSON itself: go through `spring-boot-baseline`, "Jackson 3 changes behavior".
+- **Leftovers**: `System.out.println`, `printStackTrace`, new `TODO`/`FIXME`, and files that don't belong. Look only at added lines: `git diff <base>...<compare> | grep -nE '^\+.*(System\.out\.println|printStackTrace|TODO|FIXME)'`.
 
 ## Output format
 
-Write the report in the user's language. Keep code and identifiers as-is.
+Write the report in the user's language. Keep code and identifiers as-is. Number the findings once, across both sections, so the user can answer "fix 1 and 3" or paste one into the PR. Omit empty sections.
 
 ```markdown
-# PR Review
+**Verdict: Block / Approve with changes / Approve**: one sentence with the main reason.
+PR #<n> <title> · <head> → <base> · <files> files, +<additions> -<deletions>
+Stack: Spring Boot <version> · Java <release> · <MySQL|PostgreSQL> <version>
 
-## Stack
-Spring Boot <version> · Java <release> · <MySQL|PostgreSQL>
+What it does: one or two sentences, and whether that matches the description.
 
-## Overview
-- PR (gh mode): number, title, author, state, base/head branch
-- Stats: files changed, +additions, -deletions, main kind of change
+## Must fix
 
-## Commits
-Number of commits and quality of their messages.
+### 1. <the failure, in a few words>: `File.java:42`
+What happens: the input or interleaving, and its result.
+Fix: the smallest change, as code when that is clearer than a sentence.
 
-## Code quality
-Complexity, maintainability, over-design.
+## Should improve
 
-## Findings
+### 4. <problem>: `File.java:88`
+Why it matters, and the fix, in a sentence or two.
 
-### Priority 1 - Must fix
-| Issue | Location | Impact | Fix |
-|-------|----------|--------|-----|
+## Tests
+What the tests prove, and the missing test that matters most.
 
-### Priority 2 - Should improve
-| Issue | Location | Impact | Fix |
-|-------|----------|--------|-----|
+## Outside this PR
+Problems that were there before.
 
-## PR checks
-Tests / docs / breaking changes / debug code.
+## Checked, not a problem
+Code that looks like a known pitfall but is correct here, and why.
 
-## Verdict
-Overall: Excellent / Good / Needs work / Do not merge
-Merge when: [conditions]
+## Assumptions
+What you couldn't confirm from the code, and which finding would change.
 ```
 
 ## When to Apply
@@ -131,8 +93,8 @@ Merge when: [conditions]
 
 <!-- Keep adding mistakes Claude repeatedly makes. -->
 
-- **Very large PRs**: `gh pr diff` output can be too large to read in one pass, or fail on huge diffs. Fetch the branch (`gh pr checkout <n>` or `git fetch origin pull/<n>/head`) and review per file with `git diff <base>...<head> -- <path>`.
+- **Reading a changed file from the working tree**: it shows the user's current branch, not the PR. Use `git show <headRefOid>:<path>`.
+- **Very large PRs**: `gh pr diff` can fail or be too large to read in one pass. Fetch the head as above and review per file with `git diff <base>...<head> -- <path>`, persistence and transaction code first. Say which files you didn't read.
+- **`gh` fails with `x509: OSStatus -26276`**: that is Claude Code's macOS sandbox, not the PR or the login. Fall back to `git fetch` and a branch comparison, and tell the user what you couldn't read (description, comments).
 - **Rename detection has a similarity threshold**: git pairs a rename only when the files are at least 50% similar by default, so a moved-and-rewritten file shows up as delete + add. Lower the threshold (`git diff -M30%`) when a PR moves and edits files.
-- **Review test quality, not only test existence**: check that tests exercise real scenarios with meaningful assertions.
 - **Green CI is not a quality verdict**: CI checks compilation and tests, not design, concurrency, or query behavior.
-- **Don't judge critical changes from the diff alone**: read the full method or class around transactional and persistence changes before assessing impact.

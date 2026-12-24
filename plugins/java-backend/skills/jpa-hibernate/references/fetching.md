@@ -13,7 +13,9 @@ public class Order {
 }
 ```
 
-Keep every association lazy in the mapping, then decide what to fetch per use case. `FetchType.EAGER` cannot be switched off for a query, and for JPQL queries Hibernate loads eager associations that the query didn't join with extra selects.
+Keep every association lazy in the mapping, then decide what to fetch per use case. `FetchType.EAGER` applies to every query, and for JPQL queries Hibernate loads eager associations that the query didn't join with extra selects. Only a fetch graph switches it off: Spring Data's `@EntityGraph` defaults to `FETCH` semantics, which treat every attribute the graph doesn't list as lazy. Adding a graph for one association can therefore make a formerly eager one throw `LazyInitializationException`.
+
+The `mappedBy` side of a `@OneToOne` can't be lazy without bytecode enhancement: Hibernate has to query the other table to know whether the reference is `null`, one query per loaded row. Drop the inverse side, share the primary key (`@MapsId`) and look the child up by id, or fetch it with a join.
 
 ## N+1
 

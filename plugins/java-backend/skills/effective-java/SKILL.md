@@ -1,6 +1,6 @@
 ---
 name: effective-java
-description: Core Java rules where they meet the database and Spring (Effective Java) - BigDecimal equality, entity construction, exception translation, streams over query results, and concurrency around transactions. Use when reviewing or writing Java in a Spring Boot + JPA service.
+description: "BigDecimal and Money values, records, entity constructors, Collectors.toMap and streams over query results, DataAccessException translation, @Async and CompletableFuture around transactions: Effective Java rules where they meet Spring and the database. Use when writing or reviewing Java in a Spring Boot + JPA service."
 user-invocable: false
 allowed-tools: Read, Grep, Glob
 ---
@@ -63,7 +63,7 @@ Rules from *Effective Java* (3rd ed., item numbers in parentheses), restated for
 <!-- Keep adding mistakes Claude repeatedly makes. -->
 
 - **A record is not an entity**: don't turn a JPA `@Entity` into a record. Records are final and immutable with no no-arg constructor, so Hibernate cannot proxy or populate them. Use records for DTOs, projections, and embeddable values.
-- **Replacing a mapped collection breaks orphan removal**: assigning a new list to a loaded entity with `orphanRemoval = true` fails at flush with "A collection with orphan deletion was no longer referenced by the owning entity instance". Change the existing collection.
+- **Replacing a mapped collection breaks orphan removal**: assigning a new list to a loaded entity with `orphanRemoval = true` fails at flush with "A collection with orphan deletion was no longer referenced by the owning entity instance". Change the existing collection: update the matching elements, remove the missing ones, add the new ones. `clear()` plus re-adding breaks a unique key on the child, because Hibernate flushes the inserts before the orphan deletes.
 - **`Stream.toList()` returns an unmodifiable list**: unlike the result of `collect(Collectors.toList())`, which callers often mutate, any mutator throws `UnsupportedOperationException`. It is a copy, so later changes to the source don't leak in, but the copy is shallow: the elements themselves can still change.
 - **`Collections.unmodifiableList()` is a view**: changes to the wrapped list still show through. Use `List.copyOf()` for a real snapshot.
 - **Record validation can't be bypassed**: every record constructor must end up in the canonical one, so checks in a compact constructor also run for builders, including Lombok's `@Builder`.

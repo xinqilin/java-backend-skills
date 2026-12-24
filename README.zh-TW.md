@@ -9,9 +9,9 @@
 
 ## 做深，不做廣
 
-這個 plugin 只涵蓋一個技術組合，但做得很深：Spring Boot 4.2（並註明 3.x 的差異）、Spring Data JPA / Hibernate 7、MySQL 9.7 LTS（並註明 8.4 的差異）、PostgreSQL 19。圍繞這個技術組合，也涵蓋碰到資料庫的架構決策：rolling deploy 期間的 schema 變更、快取、呼叫其他服務，以及 API 約定。裡面每一句關於行為的描述，都對照過原廠文件或原始碼，每份 reference 檔都列出來源。
+這個 plugin 只涵蓋一個技術組合，但做得很深：Java 21+ 上的 Spring Boot 4（4.2，並註明 3.x 的差異）、Spring Data JPA / Hibernate 7、MySQL 9.7 LTS（並註明 8.4 的差異）、PostgreSQL 19。圍繞這個技術組合，也涵蓋碰到資料庫的架構決策：rolling deploy 期間的 schema 變更、快取、呼叫其他服務，以及 API 約定。裡面每一句關於行為的描述，都對照過原廠文件或原始碼，每份 reference 檔都列出來源。
 
-一般審查常漏掉、它能抓到的問題：
+它會檢查的問題：
 
 - **看起來正確的 lost update**：包在 `@Transactional` 裡的「讀出、修改、寫回」，在 MySQL 的 REPEATABLE READ 下照樣會少算錢；PostgreSQL 的 REPEATABLE READ 則會丟出 40001。plugin 會看你用的是哪一個資料庫。
 - **Write skew**：兩個請求各自通過檢查，合起來卻破壞了規則。plugin 會指出該用哪一種防護：SERIALIZABLE 搭配重試、加鎖，或 constraint。
@@ -19,6 +19,8 @@
 - **Index 設計**：等值欄位在前、範圍或排序欄位在後，而不是「選擇性最高的欄位放最前面」。也清楚 MySQL 隱式型別轉換的陷阱，以及 online DDL 的 metadata lock。
 - **從程式碼判斷 index**：`/java-backend:review-indexes` 會列出一張表收到的所有查詢（derived method、`@Query`、Specification、SQL 字串，以及 Hibernate 自己發出的 SQL），標出每條查詢用到哪個 index，再提出能涵蓋全部查詢的最小 index 組合。它知道 `findByEmailIgnoreCase` 會產生 `UPPER(email)`，也知道 `FOR UPDATE` 沒有可用的 index 時，InnoDB 會鎖住掃描到的每一列。
 - **測試抓不到、上線才爆的變更**：舊版本還在跑時，用一個 migration 直接改欄位名稱；在 transaction 裡 `@CacheEvict`，讓舊值又被放回快取（而 Spring Boot 的 Redis 快取預設永不過期）；HTTP client 沒設 timeout；`@Retryable` 維持預設，什麼 exception 都重試。
+- **改 entity 卻蓋掉 atomic update**：`decrementStock` 單獨看是安全的，直到另一個 transaction 載入同一列、改了價格，Hibernate 把所有欄位寫回去，連舊的庫存也一起寫回。
+- **升級 Boot 4 之後 JSON 的變化**：少傳一個 `int`，Boot 3 當成 `0`，Jackson 3 直接拒絕；enum 改用 `toString()` 輸出；沿用舊 import 的 `@JsonSerialize` 會被忽略。plugin 裡有完整的前後對照表，在 Boot 3.5 和 4.2 上實測，也包含 JSON 欄位和 Redis。
 - **Spring Boot 4 的測試**：用 `@MockitoBean` 取代已移除的 `@MockBean`、知道 test slice 搬過 package、會用 Testcontainers 2，並寫出真正證明得了東西的並行測試。
 
 ## 安裝
@@ -77,15 +79,35 @@ codex plugin add java-backend@xinqilin
 
 ## Eval
 
-`plugins/java-backend/evals/` 有 15 個 case。其中 11 個測核心陷阱：MySQL 的 lost update、PostgreSQL 的 write skew、fetch join 分頁、IDENTITY 批次寫入、複合 index 順序、Spring Boot 4 測試、從 repository 稽核 index、沒有 index 的 locking read、covering index 與回表、transaction 裡的 cache eviction、rolling deploy 期間改欄位名稱。另外 4 個要靠版本相關的事實才答得對：Spring Boot 的 Redis 快取上的 `sync = true`、Spring Framework 7 的 `@Retryable` 包住付款流程、在 PostgreSQL 19 replica 上做到 read-your-writes，以及把 `Page` 當成 JSON 約定。每個 case 裝 plugin 和不裝 plugin 各跑 3 次：
+`plugins/java-backend/evals/` 有 23 個 case。其中 11 個測核心陷阱：MySQL 的 lost update、PostgreSQL 的 write skew、fetch join 分頁、IDENTITY 批次寫入、複合 index 順序、Spring Boot 4 測試、從 repository 稽核 index、沒有 index 的 locking read、covering index 與回表、transaction 裡的 cache eviction、rolling deploy 期間改欄位名稱。另外 4 個要靠版本相關的事實才答得對：Spring Boot 的 Redis 快取上的 `sync = true`、Spring Framework 7 的 `@Retryable` 包住付款流程、在 PostgreSQL 19 replica 上做到 read-your-writes，以及把 `Page` 當成 JSON 約定。還有 4 個是 2.4.0 新增的：改 entity 蓋掉計數欄位、載入 entity 之後才加鎖、`save()` 負責發布 domain event，以及升級 Boot 4 後的 Jackson 3 預設值。另外 4 個是在下面的測試之後才寫的，還沒有結果：從 JSON 欄位刪掉屬性、不存型別的 Redis serializer、舊的 `spring.jackson.*` 設定，以及 Flyway 的 lock 遇上 `CREATE INDEX CONCURRENTLY`。每個 case 裝 plugin 和不裝 plugin 各跑 3 次：
 
 ```bash
 claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model haiku --max-cost-usd 10 --no-publish
 ```
 
-請在一般的 terminal 執行。在 Claude Code 的 sandbox 裡，每次執行都會在準備階段因 `EPERM` 失敗，因為 harness 會在 `/tmp` 底下建立暫存目錄。
+`--model` 請填你平常用的模型（例如 `--model opus`）：不同模型的結果不同，下面兩組數據就是例子。請在一般的 terminal 執行。在 Claude Code 的 sandbox 裡，每次執行都會在準備階段因 `EPERM` 失敗，因為 harness 會在 `/tmp` 底下建立暫存目錄。
 
-2026-12-05 的結果（plugin 2.3.0、Claude Code 2.1.337、`--model sonnet`、judge 用 `haiku`，共 90 次執行，$4.60）。沒列出的 11 個 case，裝不裝 plugin 都是 1.00：
+### Opus 5.6
+
+2026-12-24，plugin 2.4.0、Claude Code 2.1.358、`--model claude-opus-5-6`、judge 用 `haiku`，共 114 次執行，$16.33。沒列出的 16 個 case，裝不裝 plugin 都是 1.00：
+
+| Case | 裝 plugin | 不裝 | Δ |
+|------|-----------|------|---|
+| `retryable-charge` | 1.00 | 0.89 | +0.11 |
+| `write-test-boot4` | 1.00 | 0.92 | +0.08 |
+| `boot4-jackson-defaults` | 0.50 | 1.00 | -0.50 |
+
+19 個 case 的平均 Δ 是 -0.02。這代表什麼、不代表什麼：
+
+- 貼一段程式碼直接提問時，這些 case 考的內容 Opus 5.6 本來就會，連 Sonnet 需要 plugin 才答得出來的新事實也一樣。兩個正的差距都只是 3 次裡差 1 次，在雜訊範圍內。
+- -0.50 來自一條 regex，它要求答案寫出 `FAIL_ON_NULL_FOR_PRIMITIVES` 這個名稱。6 次的說明 judge 都判定正確，只是裝 plugin 的答案解釋了 400 的原因，卻沒寫出設定名稱。現在 skill 已補上名稱，regex 也拿掉了，因為內容本來就由 judge 評分。表格保留當時量到的分數。
+- 裝 plugin 的執行，成本大約是兩倍（$0.19 比 $0.10），時間是 28 秒比 25 秒。
+- 有檢查 skill 觸發的 42 次執行裡，37 次有載入知識 skill。`save-publishes-event` 一次都沒有。
+- 這套 eval 沒有測審查指令在整個專案上的表現。
+
+### Sonnet
+
+2026-12-05，涵蓋當時的 15 個 case（plugin 2.3.0、Claude Code 2.1.337、`--model sonnet`、judge 用 `haiku`，共 90 次執行，$4.60）。沒列出的 11 個 case，裝不裝 plugin 都是 1.00：
 
 | Case | 裝 plugin | 不裝 | Δ |
 |------|-----------|------|---|
@@ -101,7 +123,7 @@ claude plugin eval plugins/java-backend --runs 3 --model sonnet --judge-model ha
 - 同一天稍早的一次執行，平均 Δ 是 0.00。直接提問時知識 skill 常常沒被載入，而快取規則被載入時，關於 `sync = true` 的那句話又被誤讀。之後 skill 的 description 改成以程式碼裡會出現的 annotation 和 API 開頭，PostgreSQL 19 `WAIT FOR LSN` 的規則從 reference 檔移進 skill 本身，`sync = true` 的規則也重寫了。
 - 知識仍然不一定會自動載入：`lost-update-mysql`、`locking-read-no-index`、`rename-column-rolling-deploy` 沒有任何一次載入 skill（不過這些 case 本來就會通過）。審查指令不受這點影響：它們的 agent 一開始就預先載入了相關知識。
 - ±0.17 的差距等於 3 次裡差 1 次，在只跑 3 次的雜訊範圍內。`replica-read-your-writes-pg19` 就是例子：不裝 plugin 時，這次 3 次都提到 `WAIT FOR LSN`，稍早那次只有 1 次。
-- `write-test-boot4` 兩組都是 0.75：每次都多寫了「id 不是數字時回 400」的測試（由 Spring MVC 產生），judge 把它算成 controller 沒有的情境。
+- `write-test-boot4` 兩組都是 0.75：每次都多寫了「id 不是數字時回 400」的測試（由 Spring MVC 產生），judge 把它算成 controller 沒有的情境。2.4.0 已修正這個 grader，以及上面提到的 timeout regex。
 
 ## 常見問題
 

@@ -88,12 +88,12 @@
         <text class="t-sm" x="450" y="166" text-anchor="middle" lang="en">key exists → replay</text><text class="t-sm" x="450" y="166" text-anchor="middle" lang="zh-Hant-TW">key 已存在 → 回傳原結果</text>
         <rect class="row" x="590" y="70" width="190" height="80" rx="12"/>
         <text class="t-sm" x="685" y="104" text-anchor="middle" lang="en">charged once</text><text class="t-sm" x="685" y="104" text-anchor="middle" lang="zh-Hant-TW">只扣一次款</text>
-        <text class="t-muted" x="685" y="130" text-anchor="middle">UNIQUE(idem_key)</text>
+        <text class="t-muted" x="685" y="130" text-anchor="middle">UNIQUE(user, key)</text>
       </svg>
     </figure>
     <p>
-      <span lang="en">Store the key under a unique constraint in the same transaction as the payment. Two concurrent duplicates can't both insert it.</span>
-      <span lang="zh-Hant-TW">把 key 和付款放在同一個交易裡存，並加上 unique constraint。兩個同時到達的重複請求，不可能都存得進去。</span>
+      <span lang="en">Store the key, together with who sent it, under a unique constraint in the same transaction as the payment. Two concurrent duplicates can't both insert it.</span>
+      <span lang="zh-Hant-TW">把 key（連同是誰送的）和付款放在同一個交易裡存，並加上 unique constraint。兩個同時到達的重複請求，不可能都存得進去。</span>
     </p>
   </section>
 </main>

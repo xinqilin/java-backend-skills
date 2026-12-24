@@ -57,7 +57,11 @@ spring:
 
 ## Application-assigned ids and `save()`
 
-An entity whose id is set before saving is "not new" to Spring Data, so `save()` merges it (a `SELECT` plus an `INSERT`). Make `save()` persist directly:
+An entity without a generator whose id is set before saving is "not new" to Spring Data (unless it has a `null` `@Version`), so `save()` merges it: a `SELECT` plus an `INSERT`.
+
+With `@GeneratedValue`, don't set the id by hand. Since Hibernate 6.6 (Boot 3.4), merging such an entity when no row has that id fails with `ObjectOptimisticLockingFailureException`; older versions ignored the id and inserted a new row. For imports that must keep their ids, use JDBC or an entity without a generator.
+
+To make `save()` persist an assigned id directly:
 
 ```java
 @Entity
@@ -78,6 +82,7 @@ public class Event implements Persistable<UUID> {
 - Hibernate ORM 7.4 User Guide, Batching ("disables insert batching ... identity identifier generator"), identifier generators, `SequenceStyleGenerator`, settings `hibernate.jdbc.batch_size` and `hibernate.id.sequence.increment_size_mismatch_strategy`: https://docs.hibernate.org/orm/7.4/userguide/html_single/
 - Hibernate ORM 7.4.5 source, `MySQLDialect.getSequenceSupport()` returns `NoSequenceSupport`: https://github.com/hibernate/hibernate-orm/blob/7.4.5/hibernate-core/src/main/java/org/hibernate/dialect/MySQLDialect.java
 - Jakarta Persistence 3.2, `SequenceGenerator.allocationSize` (default 50): https://jakarta.ee/specifications/persistence/3.2/apidocs/
+- Hibernate ORM 6.6 migration guide (merging a detached entity whose row doesn't exist): https://github.com/hibernate/hibernate-orm/blob/6.6/migration-guide.adoc
 - Spring Data JPA, entity state detection and `Persistable`: https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html
 - MySQL Connector/J, Performance Extensions (`rewriteBatchedStatements`): https://dev.mysql.com/doc/connector-j/en/connector-j-connp-props-performance-extensions.html
 - PostgreSQL JDBC driver, connection parameters (`reWriteBatchedInserts`): https://jdbc.postgresql.org/documentation/use/

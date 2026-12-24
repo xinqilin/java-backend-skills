@@ -13,7 +13,7 @@ This example shows the expected depth. Real output follows the user's language.
 ### Summary
 A redemption endpoint that issues at most `total` coupons per campaign, at most one per user, and is safe under client retries and concurrent requests.
 
-### Clarifying questions
+### Questions and assumptions
 1. Expected peak requests per second, and for how long? (drives whether the single counter row is enough)
 2. Must a redemption notify other systems (wallet, push notification)? (drives whether an outbox is needed)
 3. Should a user who lost the race see "sold out" or be queued?
@@ -52,8 +52,9 @@ CREATE TABLE coupon_redemption (
     id          bigint PRIMARY KEY,                    -- sequence, allocationSize 50
     campaign_id bigint NOT NULL REFERENCES coupon_campaign (id),
     user_id     bigint NOT NULL,
-    idem_key    varchar(64) NOT NULL UNIQUE,
+    idem_key    varchar(64) NOT NULL,
     created_at  timestamptz NOT NULL,
+    UNIQUE (user_id, idem_key),                        -- scoped to the caller: two clients can send the same key
     UNIQUE (campaign_id, user_id)                      -- one per user; also serves lookups by campaign
 );
 ```
@@ -63,9 +64,9 @@ CREATE TABLE coupon_redemption (
 |------------|------|-------|-----------------|
 | Decrement `remaining` | Oversell (lost update) | `UPDATE ... SET remaining = remaining - 1 WHERE id = ? AND remaining > 0`; 0 rows → sold out | READ COMMITTED (default). At REPEATABLE READ, concurrent decrements fail with 40001 and need retries |
 | One coupon per user | Double redemption from concurrent requests | `UNIQUE (campaign_id, user_id)` | Any |
-| Client retry after timeout | Same effect applied twice | `UNIQUE (idem_key)`; replay the stored redemption | Any |
+| Client retry after timeout | Same effect applied twice | `UNIQUE (user_id, idem_key)`; replay the stored redemption | Any |
 
-Order inside the transaction: insert the redemption first, so duplicates fail before touching the hot row. Decrement last, so the campaign row lock is held only until commit.
+Order inside the transaction: insert the redemption first, so duplicates fail before touching the hot row. Decrement last, so the campaign row lock is held only until commit. This order is for PostgreSQL. On InnoDB, decrement first: the insert's foreign-key check takes a shared lock on the campaign row, and two redemptions that both hold it deadlock when they reach the decrement.
 
 ```java
 @Transactional
@@ -78,7 +79,7 @@ public CouponRedemption redeem(long campaignId, long userId, String idemKey) {
 }
 ```
 
-In PostgreSQL, any error aborts the whole transaction. Handle `DataIntegrityViolationException` outside it: in the controller or a facade, look up the redemption by `idem_key` in a new transaction to replay it, or return 409 for "already redeemed".
+In PostgreSQL, any error aborts the whole transaction. Handle `DataIntegrityViolationException` outside it: in the controller or a facade, look up the redemption by `(user_id, idem_key)` in a new transaction to replay it, or return 409 for "already redeemed".
 
 ### API
 - `POST /campaigns/{id}/redemptions` with an `Idempotency-Key` header
@@ -114,18 +115,6 @@ In PostgreSQL, any error aborts the whole transaction. Handle `DataIntegrityViol
 1. A request arrives after `ends_at`: reject before any write.
 2. The same idempotency key with a different payload: return 422, never the stored response.
 
-### Performance
-Short transactions, two statements plus a commit; no remote calls inside.
-
-### Security
-Authenticate the user id from the token; never accept it from the request body.
-
----
-
-## Rough effort
-
-| Phase | Relative size (S/M/L) | Notes |
-|-------|-----------------------|-------|
-| Foundation | S | Two tables, two entities |
-| Core feature | M | Facade and error translation need care |
-| Tests | M | The concurrency test is the proof that the guards work |
+### Performance and security
+- Short transactions, two statements plus a commit; no remote calls inside.
+- Authenticate the user id from the token; never accept it from the request body.

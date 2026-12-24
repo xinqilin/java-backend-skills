@@ -19,7 +19,7 @@ An outbound call can be slow, fail, or succeed without the caller finding out. T
 
 - Spring Framework 7 ships `@Retryable` (`org.springframework.resilience.annotation`), enabled with `@EnableResilientMethods`, and `RetryTemplate` for programmatic use. Spring Retry, the separate project, is no longer managed by Spring Boot 4 (`java-backend:spring-boot-baseline`).
 - Defaults: retry on **any** exception, up to 3 retries (4 attempts), 1 second apart. Narrow it with `includes` to failures that can succeed next time (connection errors, 503, 429), and add `multiplier`, `jitter`, and `maxDelay` for exponential backoff. Never retry validation errors or other 4xx responses that will fail the same way.
-- `@Retryable` always wraps `@Transactional` from the outside, so each attempt runs in a new transaction. That suits deadlocks; but a remote call made inside the method runs again on every attempt.
+- `@Retryable` always wraps `@Transactional` from the outside, so each attempt runs in a new transaction, also when both annotations are on one method. If the caller already has a transaction, every attempt joins it instead, and its commit fails with `UnexpectedRollbackException` after the first failure. A new transaction per attempt suits deadlocks; but a remote call made inside the method runs again on every attempt.
 - Retry at one layer. When three layers each retry 3 times, one failing leaf receives up to 4 × 4 × 4 = 64 calls per request.
 - Honor `Retry-After` on 429 and 503 responses instead of the fixed backoff.
 

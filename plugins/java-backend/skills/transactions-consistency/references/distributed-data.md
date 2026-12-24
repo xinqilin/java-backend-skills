@@ -8,27 +8,31 @@ Networks retry, and clients retry on timeouts, so the same request can arrive tw
 
 ```sql
 CREATE TABLE idempotency_key (
-    idem_key     varchar(64) PRIMARY KEY,
+    caller_id    varchar(64) NOT NULL,   -- user, tenant, or API client: keys are only unique per caller
+    operation    varchar(64) NOT NULL,
+    idem_key     varchar(64) NOT NULL,
     request_hash varchar(64) NOT NULL,   -- reject the same key reused with a different payload
     response     text,
-    created_at   timestamp   NOT NULL
+    created_at   timestamp   NOT NULL,
+    PRIMARY KEY (caller_id, operation, idem_key)
 );
 ```
 
 ```java
 @Transactional
-public PaymentResult pay(String idemKey, PaymentCommand cmd) {
-    Optional<IdempotencyKey> seen = idempotencyRepository.findById(idemKey);
+public PaymentResult pay(IdempotencyKeyId key, PaymentCommand cmd) { // caller, operation, client key
+    Optional<IdempotencyKey> seen = idempotencyRepository.findById(key);
     if (seen.isPresent()) {
         return seen.get().replay(cmd); // same response; error if the payload hash differs
     }
     PaymentResult result = doPay(cmd);                              // the state change
-    idempotencyRepository.save(IdempotencyKey.of(idemKey, cmd, result)); // same transaction
+    idempotencyRepository.save(IdempotencyKey.of(key, cmd, result)); // same transaction
     return result;
 }
 ```
 
-- Two concurrent duplicates both pass the `findById` check. The primary key makes one of them fail at insert or commit instead of applying the effect twice; translate that failure into "replay the stored response".
+- Two concurrent duplicates both pass the `findById` check. The primary key makes the second insert wait for the first transaction and then fail, instead of applying the effect twice. Catch that failure **outside** this `@Transactional` method and replay the stored response in a new transaction; inside it, the transaction is already rollback-only.
+- Because the duplicate waits, this form can't answer "409, still processing": the first request's row is invisible until it commits. Commit an `IN_PROGRESS` row in its own transaction first when you need that answer, or when the effect is a remote call. That row needs an expiry and a recovery path for a process that dies in between.
 - `IdempotencyKey` has an application-assigned id, so Spring Data's `save()` treats it as existing and calls `merge`, which issues an extra `SELECT`. Implement `Persistable` so `save()` persists it directly (see `java-backend:jpa-hibernate`).
 - Expire old keys with a scheduled delete, outside the hot path.
 
@@ -49,7 +53,8 @@ public void placeOrder(PlaceOrder cmd) {
 }
 ```
 
-- The relay either polls (`select ... order by id limit 100 for update skip locked`, publish, then mark as sent) or uses change data capture on the outbox table.
+- The relay either polls (`select ... where sent_at is null order by id limit 100 for update skip locked`, publish, then mark as sent) or uses change data capture on the outbox table. This poll publishes while it holds the row locks, so keep the batch small and set a send timeout on the broker client.
+- Poll by status, never by a watermark (`id > :last`, `updated_at > :last`). Ids and timestamps are assigned before the commit, so a row with a lower value can commit after the poller has moved past it, and is then skipped forever. Sync jobs and exports have the same problem.
 - Delivery is at least once: the relay can publish and then crash before marking the row. Consumers must deduplicate by event id.
 - `@TransactionalEventListener` runs after commit by default, but in the same process and without persistence. If the process dies between commit and publish, the event is gone. It does not replace an outbox for events other systems depend on.
 
@@ -80,6 +85,8 @@ With asynchronous replicas, a read routed to a replica can return data older tha
 ## Sources
 
 - Kleppmann, *Designing Data-Intensive Applications* (1st ed.): ch. 5 "Replication", ch. 6 "Partitioning", ch. 7 "Transactions", ch. 9 "Consistency and Consensus", ch. 11 "Stream Processing", ch. 12 "The Future of Data Systems"
+- IETF draft, The Idempotency-Key HTTP Header Field (-09), Security Considerations (composite key with client-specific attributes): https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header-09#section-5
+- PostgreSQL 19, Index Uniqueness Checks (an insert waits for a conflicting uncommitted one): https://www.postgresql.org/docs/19/index-unique-checks.html
 - Spring Framework Javadoc, `TransactionalEventListener` (default phase `AFTER_COMMIT`): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/event/TransactionalEventListener.html
 - Spring Framework Javadoc, `LazyConnectionDataSourceProxy` (read-only DataSource since 6.1.2): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/jdbc/datasource/LazyConnectionDataSourceProxy.html
 - PostgreSQL 19, WAIT (`WAIT FOR LSN`, read-your-writes on a standby): https://www.postgresql.org/docs/19/sql-wait.html

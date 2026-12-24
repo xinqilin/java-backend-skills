@@ -55,7 +55,7 @@ public class Order extends AbstractAggregateRoot<Order> {
             throw new IllegalArgumentException("an order needs at least one line");
         }
         Order order = new Order();
-        order.id = UUID.randomUUID();
+        order.id = UUID.randomUUID(); // InnoDB: prefer a time-ordered id (UUIDv7)
         order.customerId = customerId;
         order.status = OrderStatus.PENDING;
         newLines.forEach(line -> order.lines.add(new OrderLine(order, line)));

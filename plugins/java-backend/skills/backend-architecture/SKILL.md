@@ -1,6 +1,6 @@
 ---
 name: backend-architecture
-description: Spring Boot 4 and Spring Framework 7 behavior behind @Cacheable / @CacheEvict on Redis, @Retryable, RestClient timeouts, Flyway migrations during rolling deploys, and endpoints returning Page (errors, versioning, Idempotency-Key). Use when code or a design touches caching, outbound calls, schema migrations, or REST endpoints.
+description: "@Cacheable / @CacheEvict on Redis, @Retryable, RestClient timeouts, Flyway migrations during rolling deploys, and REST endpoints returning Page (errors, versioning, Idempotency-Key), as Spring Boot 4 and Spring Framework 7 actually behave. Use when code or a design touches caching, outbound calls, schema migrations, or REST endpoints."
 user-invocable: false
 allowed-tools: Read, Grep, Glob
 ---
@@ -19,6 +19,7 @@ Details: `references/schema-evolution.md`.
 - Make breaking changes in steps, each a separate deploy: add the new structure, write both, backfill, switch reads, stop writing the old one, drop it (expand, migrate, contract).
 - Never drop or rename a column that a running version still maps: Hibernate selects every mapped column. `ddl-auto=validate` catches a missing mapped column at startup and ignores extra ones.
 - Add a new required column as nullable or with a default first: the old version leaves it out of its `INSERT`s.
+- Before the release that stops writing an old `NOT NULL` column, make the column nullable or give it a default. Otherwise that release fails on every `INSERT` until the column is dropped.
 - Backfill in primary-key batches, each its own short transaction, from a job rather than a startup migration. Never one `UPDATE` over the whole table.
 - Partitioning: every unique key, including the primary key, must contain the partition key columns (MySQL and PostgreSQL), and partitioned InnoDB tables can't have foreign keys. Retention then becomes dropping a partition instead of a bulk `DELETE`.
 - Soft delete: a unique constraint still counts deleted rows; use a partial unique index (PostgreSQL) or a generated column (MySQL).
@@ -28,7 +29,7 @@ Details: `references/schema-evolution.md`.
 Details: `references/caching.md`.
 
 - Update the database, then evict the entry; don't put the new value. Evict after the commit, and give every entry a TTL, which bounds the staleness that remains.
-- Spring: `@CacheEvict` evicts when the method returns, which is before the commit when a caller's transaction is still open. On a method that is itself `@Transactional`, the order of the cache and transaction advice is undefined unless `order` is set. `TransactionAwareCacheDecorator` defers the eviction to after the commit either way (`RedisCacheManager.builder(...).transactionAware()`); Spring Boot doesn't turn it on.
+- Spring: `@CacheEvict` evicts when the method returns, which is before the commit when a caller's transaction is still open. On a method that is itself `@Transactional`, the order of the cache and transaction advice is undefined unless `order` is set; it may well evict after the commit, so report a risk, not a certain bug. `TransactionAwareCacheDecorator` defers the eviction to after the commit either way (`RedisCacheManager.builder(...).transactionAware()`); Spring Boot doesn't turn it on.
 - `@Cacheable(sync = true)` only asks the cache to lock an entry while one caller loads it. Caffeine does, inside one JVM. Spring Boot's Redis cache doesn't: its default writer takes no lock, so concurrent misses for one key all load, on the same instance and on every other.
 - Spring Boot's Redis cache never expires entries unless `spring.cache.redis.time-to-live` is set. Add jitter with a `TtlFunction` so entries written together don't expire together.
 - Don't cache data that feeds a write decision, or JPA entities (detached, lazy associations throw).
@@ -40,18 +41,18 @@ Details: `references/remote-calls.md`.
 - No remote calls inside a database transaction: they hold a connection and locks for the whole remote latency, and a rollback can't undo them.
 - Every client needs a connect and a read timeout. Spring Boot 4.2 sets neither (`spring.http.clients.*`), and the JDK `HttpClient` then waits forever. All attempts must fit inside the caller's own deadline.
 - A timeout doesn't mean the work wasn't done. Retry only idempotent operations, or ones that carry an idempotency key.
-- Spring Framework 7 `@Retryable` retries **any** exception 3 times, 1 second apart, by default: narrow `includes` to transient failures and add backoff with jitter. It always wraps `@Transactional`, so each attempt is a new transaction, and a remote call inside the method repeats. Retry at one layer only.
+- Spring Framework 7 `@Retryable` retries **any** exception 3 times, 1 second apart, by default: narrow `includes` to transient failures and add backoff with jitter. It always wraps `@Transactional`, so each attempt is a new transaction (unless the caller already opened one, which every attempt then joins), and a remote call inside the method repeats. Retry at one layer only.
 - `@ConcurrencyLimit` caps concurrent calls to one dependency (a bulkhead). Circuit breakers need a library such as Resilience4j. Make every fallback explicit; never return empty data as if it were real.
 
 ## API contracts
 
 Details: `references/api-design.md`.
 
-- Bound page sizes. Use keyset scrolling (`Window<T>`, `ScrollPosition.keyset()`) for feeds, exports, and large tables; offset pages read every skipped row and shift under inserts.
+- Bound page sizes. Use keyset paging for feeds, exports, and large tables; offset pages read every skipped row and shift under inserts. Spring Data's `Window<T>` / `ScrollPosition.keyset()` generates `a < ? OR (a = ? AND id < ?)`. PostgreSQL applies that as a filter and still reads the skipped rows, so there write the row-value query yourself (`java-backend:sql-performance`).
 - Don't return `Page<T>` as JSON: return `PagedModel` or set `spring.data.web.pageable.serialization-mode=via-dto`.
 - Errors as RFC 9457 Problem Details (`spring.mvc.problemdetails.enabled=true`). Map a unique-constraint violation to 409 rather than 500, and never leak SQL.
 - Only breaking changes need a new version. Spring Framework 7 maps them with `@GetMapping(version = "1.2")`; Boot chooses the header, parameter, or path segment through `spring.mvc.apiversion.use.*`.
-- `POST` that creates or charges: accept an `Idempotency-Key`, store it with the result in the same transaction as the effect, and answer 422 for a reused key with a different payload and 409 while the first request is still running.
+- `POST` that creates or charges: accept an `Idempotency-Key`, unique per caller and operation, and answer 422 when it is reused with a different payload. Then choose one: store the key in the same transaction as the effect, so a duplicate waits and replays the result; or commit an in-progress row first, which is the only way to answer 409 while the first request still runs, and is what a remote charge needs.
 
 ## When to Apply
 

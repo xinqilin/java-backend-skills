@@ -48,9 +48,9 @@ LIMIT 20;
 ```
 
 - Include a unique tiebreaker (`id`) in both the sort and the predicate, or rows with equal timestamps get skipped or repeated.
-- PostgreSQL handles the row-value form `(created_at, id) < (:ts, :id)` well. MySQL's manual warns that the optimizer is less likely to use an index when a row constructor doesn't cover an index prefix (as here, after the `customer_id` equality), so prefer the expanded `OR` form above for MySQL.
+- On PostgreSQL, use the row-value form `(created_at, id) < (:ts, :id)`. The `OR` form above becomes a filter there, not an index condition: on PostgreSQL 19, 30,000 rows deep in a `(customer_id, created_at, id)` index, it read 2,153 buffers and the row value read 5. If a tool only generates the `OR` form, adding the redundant bound `created_at <= :ts` gets back to 5. MySQL's manual warns that the optimizer is less likely to use an index when a row constructor doesn't cover an index prefix (as here, after the `customer_id` equality), so prefer the expanded `OR` form above for MySQL.
 - Keyset can't jump to page 500. Most UIs don't need that; if one does, use a deferred join (page over ids only, then join back for the rows).
-- In Spring Data, return `Slice`/`Window` or a `List` instead of `Page`, to avoid the extra count query.
+- In Spring Data, return `Slice`/`Window` or a `List` instead of `Page`, to avoid the extra count query. `ScrollPosition.keyset()` generates the `OR` form, so on PostgreSQL write the query yourself when the sort has more than one column.
 
 ## NOT IN vs NOT EXISTS
 

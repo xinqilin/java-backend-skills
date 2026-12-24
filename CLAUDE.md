@@ -26,7 +26,8 @@ How the pieces connect (verified in a live session on Claude Code 2.1.292):
 - Agents preload knowledge skills with `skills:` entries written as `java-backend:<skill>`. Bare names also resolve, but scoped names cannot collide with a user's personal skill. A missing skill is skipped with only a debug-log warning.
 - An agent can load a skill on demand only if `tools` lists `Skill`; without it, "load X through the Skill tool" silently does nothing. `check_content.py` enforces this. Preloaded skill content gets `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PLUGIN_ROOT}` substituted, and a forked agent can Read a skill's `references/` by absolute path (verified on 2.1.337).
 - Agents are read-only (`disallowedTools: Edit, Write, NotebookEdit`) and do not set `memory`: with Edit/Write disallowed they cannot write memory, and the field only creates empty `.claude/agent-memory/` directories in the user's project.
-- Skills that edit files or ask the user questions (`write-test`, `design-solution`) run in the main conversation, not in a fork.
+- Forked skills run in the background and have no `AskUserQuestion`: they state assumptions and list missing input at the end. Skills that edit files or ask the user questions (`write-test`, `design-solution`) run in the main conversation, not in a fork.
+- Agents set no `maxTurns` (it cut off large reviews) and no `effort` (it would override the user's saved level).
 - Plugin agents ignore `permissionMode`, `hooks`, `mcpServers`, and `initialPrompt`.
 - Every component is namespaced: users run `/java-backend:<skill>`.
 
@@ -42,17 +43,17 @@ claude plugin marketplace add ./                      # local marketplace; loads
 claude plugin eval plugins/java-backend --runs 3 --max-cost-usd <cap> --no-publish   # evals vs. a no-plugin baseline; bills your plan
 ```
 
-`validate` catches agent frontmatter that fails to parse, but not SKILL.md YAML errors, misspelled field names, or fields the plugin ignores.
+`validate` catches agent frontmatter that fails to parse, but not SKILL.md YAML errors, misspelled field names, or fields the plugin ignores. `check_content.py` rejects unknown fields and plain values that need quotes (a description starting with `@`).
 
 ## Content rules
 
-- Baseline: Spring Boot 4.2 / Spring Framework 7.1, MySQL 9.7 LTS, PostgreSQL 19. Note Spring Boot 3.x and MySQL 8.4 differences inline rather than forking content.
+- Baseline: Java 21+, Spring Boot 4.2 / Spring Framework 7.1 (Jackson 3), MySQL 9.7 LTS, PostgreSQL 19. Note Spring Boot 3.x and MySQL 8.4 differences inline rather than forking content.
 - Check every behavioral claim about MySQL, PostgreSQL, Hibernate, or Spring against official documentation (context7 or the vendor manual) before writing it; reference files end with a Sources list.
 - Explain DDIA concepts in our own words with chapter pointers; never copy its text or figures.
 - Write skills and agents in English and tell Claude to answer in the user's language; never hard-code an output language.
 - Every SKILL.md has `## When to Apply` and `## Gotchas` (mistakes Claude actually makes). Keep SKILL.md under ~200 lines and move detail to `references/`.
 - Keep descriptions short with trigger words first: descriptions are truncated when a user has many skills installed.
-- No `model` field in agents or skills: the caller's session model runs everything.
+- No `model` field in agents or skills: the caller's session model runs everything. Opus 5.6 is the model to test against. It answers nearly every eval run correctly without the plugin (mean Δ -0.02 over nineteen cases), so add a rule only for something the model was seen to get wrong; otherwise spend words on how to check (writer pairs, failure paths) and on the output format.
 
 ## Releasing
 

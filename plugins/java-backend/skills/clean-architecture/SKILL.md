@@ -70,7 +70,7 @@ These costs pay off when the domain model must stay independent of persistence, 
 | Dependency direction | Web and infrastructure → application → domain | Domain imports application, web, or infrastructure classes; application imports web DTOs |
 | Framework in the domain | Pragmatic: JPA and Spring Data only. Strict: none | `@Service`, `@Transactional`, or Spring MVC types in domain classes |
 | Transaction boundary | `@Transactional` on use case methods | On controllers, or around remote calls |
-| Concurrent updates | `@Version` on aggregates updated concurrently; strict: `version` carried through the mapper | A strict adapter that maps without the version |
+| Concurrent updates | `@Version` on aggregates updated concurrently, with `OPTIMISTIC_FORCE_INCREMENT` when only children change; strict: `version` carried through the mapper | A strict adapter that maps without the version |
 | Controllers | Map the DTO to a command, call one use case, map the result | Business rules or repository calls in the controller |
 | Domain behavior | `order.cancel()` checks its own invariants | `order.setStatus(CANCELLED)` from a service |
 | Bean registration | Component scan or a `@Bean` method, one per class | Both for the same class: two beans |
@@ -89,7 +89,7 @@ These costs pay off when the domain model must stay independent of persistence, 
 
 - **Don't take Clean Architecture to the extreme**: a small Spring Boot service is fine with three layers (controller, service, repository). Ports and adapters are a tool for large systems.
 - **`@Entity` on domain classes is the pragmatic default, not a violation**: flag it only in a codebase that already follows the strict variant.
-- **`AbstractAggregateRoot` events need a repository call**: only `save`, `saveAll`, `delete`, `deleteAll`, `deleteAllInBatch`, and `deleteInBatch` publish them. A use case that relies on dirty checking publishes nothing, and neither does `deleteById`. Call `save()` when the aggregate registered events, even though the update would be flushed anyway.
+- **`AbstractAggregateRoot` events need a repository call**: only methods that take the aggregate and are named `save...` (`save`, `saveAll`, `saveAndFlush`, `saveAllAndFlush`), plus `delete`, `deleteAll`, `deleteAllInBatch`, and `deleteInBatch`, publish them. A use case that relies on dirty checking publishes nothing, and neither does `deleteById`. Call `save()` when the aggregate registered events, even though the update would be flushed anyway.
 - **Don't recommend switching variants in a review**: the migration rewrites every repository and mapper. Name the concrete cost instead.
 - **Register each bean one way**: `@Service` on a class plus a `@Bean` method that returns it creates two beans of the same type. Injection by type then fails with `NoUniqueBeanDefinitionException`, or silently picks the bean whose name matches the parameter name.
 - **ArchUnit rules must match the real dependencies**: an `onlyDependOnClassesThat()` allow-list breaks on every type nobody listed (`ResponseEntity`, `jakarta.validation`, a DTO package). `layeredArchitecture().consideringOnlyDependenciesInLayers()` checks only the dependencies between your own layers.

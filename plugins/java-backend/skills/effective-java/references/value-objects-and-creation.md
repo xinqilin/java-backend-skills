@@ -32,6 +32,10 @@ public record Money(@Column(precision = 19, scale = 2) BigDecimal amount, Curren
         return new Money(amount.subtract(sameCurrency(other).amount), currency);
     }
 
+    public Money times(int quantity) {
+        return new Money(amount.multiply(BigDecimal.valueOf(quantity)), currency);
+    }
+
     // Tax, discounts, splits: the caller decides how to round.
     public Money percent(BigDecimal rate, RoundingMode rounding) {
         BigDecimal raw = amount.multiply(rate).movePointLeft(2);
@@ -96,7 +100,7 @@ public class Account {
 
     public static Account open(UUID ownerId, Currency currency) {
         Account account = new Account();
-        account.id = UUID.randomUUID();
+        account.id = UUID.randomUUID(); // InnoDB: prefer a time-ordered id (UUIDv7)
         account.ownerId = ownerId;
         account.balance = Money.zero(currency);
         return account;
@@ -138,7 +142,7 @@ public List<OrderLine> getLines() {
 ```
 
 - Hand out a read-only view, and change the list only through the aggregate's methods, so the aggregate can keep its invariants (the order total, line limits).
-- Don't copy defensively into the field (`this.lines = List.copyOf(newLines)`) on a loaded entity. Hibernate tracks the collection instance it put there. With `orphanRemoval = true`, the replaced collection fails at flush with "A collection with orphan deletion was no longer referenced by the owning entity instance". Clear and refill the existing collection instead.
+- Don't copy defensively into the field (`this.lines = List.copyOf(newLines)`) on a loaded entity. Hibernate tracks the collection instance it put there. With `orphanRemoval = true`, the replaced collection fails at flush with "A collection with orphan deletion was no longer referenced by the owning entity instance". Change the existing collection instead: update the lines that match, remove the ones that are gone, and add the new ones. Clearing and refilling it works only when the child table has no unique key such as `(order_id, sku)`: Hibernate flushes inserts before the orphan deletes, so the re-added line collides with the old row unless you flush in between.
 
 ## Builders (Item 2)
 

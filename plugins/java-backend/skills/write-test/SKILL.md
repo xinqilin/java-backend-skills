@@ -15,7 +15,7 @@ This skill runs in the main conversation, so the user sees and can steer every f
 
 1. Build file (`pom.xml` or `build.gradle(.kts)`): Spring Boot version, Java release, JUnit, Mockito, AssertJ, Testcontainers, the JDBC driver, and test starters (`spring-boot-starter-webmvc-test`, `spring-boot-starter-data-jpa-test` on Boot 4).
 2. Two or three existing tests near the target: naming, `@DisplayName` language and pattern, `@Nested` use, assertion style, fixture style, and any shared Testcontainers setup to reuse.
-3. Choose imports for the detected Spring Boot version (`java-testing` → version table). Never mix Boot 3 and Boot 4 test APIs.
+3. Choose imports for the detected Spring Boot version (`java-testing` → version table). Never mix Boot 3 and Boot 4 test APIs. If the version can't be determined, write for Boot 4 and Java 21, and say so.
 
 ## Step 1: Read the code under test
 
@@ -45,11 +45,13 @@ If a needed dependency is missing (for example Testcontainers), stop and tell th
 ## Step 4: Run the narrowest command and fix until green
 
 ```bash
-./mvnw test -Dtest=OrderServiceTest                      # Maven (single class)
+./mvnw test -Dtest=OrderServiceTest                           # Maven (single class)
+./mvnw test -pl order -am -Dtest=OrderServiceTest -Dsurefire.failIfNoSpecifiedTests=false   # one module, building what it needs
 ./gradlew test --tests 'com.example.order.OrderServiceTest'   # Gradle
+./gradlew :order:test --tests 'com.example.order.OrderServiceTest'   # one module
 ```
 
-- Use the wrapper (`mvnw` / `gradlew`) when the project has one.
+- Use the wrapper (`mvnw` / `gradlew`) when the project has one. Put the `test` goal right after it: only commands that start that way are pre-approved.
 - When a test fails, decide whether **the test** is wrong (fix it) or **the code** is wrong (stop and report the bug with evidence; never weaken an assertion to make a real bug pass).
 - Testcontainers needs a running Docker daemon; if it isn't available, say so instead of skipping those tests.
 
@@ -72,7 +74,7 @@ Write the report in the user's language. Keep code and identifiers as-is.
 
 <!-- Keep adding mistakes Claude repeatedly makes. -->
 
-- **Inventing exceptions or branches**: every exception test must point to a real `throw` in the code under test.
+- **Inventing exceptions or branches**: every exception test must point to a real `throw` in the code under test, or to what the framework does with that exact input (Spring MVC answers 400 for a non-numeric `@PathVariable long`).
 - **Boot 3 imports in a Boot 4 project (or the reverse)**: test slice annotations moved packages in 4.0, and `@MockBean` no longer exists there.
 - **H2 as a silent fallback**: it hides dialect, constraint, and locking behavior; use the production engine through Testcontainers.
 - **Concurrency tests inside `@DataJpaTest`'s transaction**: worker threads can't see the fixtures, so the test proves nothing.

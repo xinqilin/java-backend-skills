@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: "connect-timeout|read-timeout|connectTimeout|readTimeout"
+pattern: "(connect(ion)?|read)[ -]?timeout|connect (and|or) read timeout"
 flags: i
 ---

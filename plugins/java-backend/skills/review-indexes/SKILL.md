@@ -2,7 +2,7 @@
 name: review-indexes
 description: Index audit for a table, entity, or repository - lists every query the code sends to the table (Spring Data methods, @Query, Specifications, SQL strings), checks them against the existing indexes, and proposes the minimal index set. Use when the user asks whether a table or repository has the right indexes.
 argument-hint: "[entity | repository | table | directory]"
-allowed-tools: Read, Grep, Glob, Bash
+allowed-tools: Read, Grep, Glob
 context: fork
 agent: java-backend:data-architect
 ---
@@ -11,7 +11,7 @@ agent: java-backend:data-architect
 
 If the `data-architect` agent instructions (with "Step 0: Detect the stack") are not already in your context, as in Codex, where plugin agents do not load: read `../../agents/data-architect.md` (relative to this SKILL.md, not the working directory) and follow it, then read the SKILL.md of each skill in its `skills:` list (`java-backend:<skill>` is `../<skill>/SKILL.md`).
 
-Target: `$ARGUMENTS` (an entity, a repository, a table name, or a directory). If empty, ask which table to audit; a whole codebase doesn't fit in one review.
+Target: `$ARGUMENTS` (an entity, a repository, a table name, or a directory). If empty, don't audit the whole codebase: list the entities with the most query methods and any `@Lock` or `@Modifying` queries, recommend which to audit first, give the command (`/java-backend:review-indexes <entity>`), and stop. This runs in the background and can't ask the user anything.
 
 Judge the table's indexes against **every** statement the code sends to it, using the preloaded `java-backend:sql-performance` knowledge. The keyword-to-SQL table and the merging method are in that skill's `references/access-patterns.md`; lookups and locking are in `references/index-lookups.md`.
 
@@ -21,7 +21,7 @@ Judge the table's indexes against **every** statement the code sends to it, usin
 
 - Map the target to its table(s): `@Entity` / `@Table(name = ...)`. Without an explicit name, Spring Boot's default naming turns `createdAt` into `created_at`.
 - Existing indexes come from the **migrations**: Flyway (`db/migration/V*.sql`, plus Java migrations) or Liquibase changelogs, read in order, with later `DROP INDEX` / `ALTER TABLE` applied. `@Table(indexes = ...)`, `@Index`, and `@Column(unique = true)` matter only when the schema is generated.
-- No migrations in the repository: ask for `SHOW CREATE TABLE t` (MySQL) or `\d t` (PostgreSQL), and say the audit is incomplete until you have it.
+- No migrations in the repository: do the audit from the mapping, state at the top that the existing indexes are unknown, and give the command that would complete it: `SHOW CREATE TABLE t` (MySQL) or `\d t` (PostgreSQL).
 - Note the primary key, unique constraints, foreign keys, the collation of string columns (MySQL), and the table's rough size if anyone knows it.
 
 ### Step 2: List every access path
@@ -55,7 +55,7 @@ Flag query shapes to fix **before** adding indexes: `IgnoreCase` on a case-insen
 ### Step 5: Plan the rollout and the proof
 
 - DDL as a **new** migration. Editing an applied migration fails Flyway's checksum validation.
-- MySQL: `ALGORITHM=INPLACE, LOCK=NONE` for adding secondary indexes, and check for long transactions first (metadata lock). PostgreSQL: `CREATE INDEX CONCURRENTLY` in a non-transactional migration, with `lock_timeout` set.
+- MySQL: `ALGORITHM=INPLACE, LOCK=NONE` for adding secondary indexes, and check for long transactions first (metadata lock). PostgreSQL: `CREATE INDEX CONCURRENTLY` in a non-transactional migration, after the same check and without a short `lock_timeout`, which would fail the build and leave an `INVALID` index.
 - Drops: in MySQL, make the index `INVISIBLE` first and watch for regressions; in PostgreSQL, check `pg_stat_user_indexes.idx_scan` first.
 - For each must-serve path: the `EXPLAIN` to run and the plan you expect. MySQL 9.5+ prints a tree by default: `Index lookup` or `Index range scan` `on t using <index>`, no `Sort` node (with `FORMAT=TRADITIONAL`: the index in `key`, `type` `ref` or `range`, no `Using filesort`). PostgreSQL: `Index Scan` / `Index Only Scan`, no `Sort` before the `Limit`.
 

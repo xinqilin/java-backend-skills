@@ -10,6 +10,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "java-backend"
 HAN = re.compile(r"[㐀-鿿豈-﫿]")
+# Fields the plugin uses. `claude plugin validate` accepts misspelled ones, so extend these on purpose.
+SKILL_FIELDS = {"name", "description", "argument-hint", "allowed-tools", "context", "agent", "user-invocable"}
+AGENT_FIELDS = {"name", "description", "tools", "disallowedTools", "color", "skills"}
 errors = []
 
 
@@ -23,6 +26,15 @@ def frontmatter(text):
             key, value = line.split(":", 1)
             fields[key.strip()] = value.strip()
     return fields
+
+
+def check_fields(rel, fm, allowed):
+    """Reject unknown field names, and plain values that strict YAML parsers refuse."""
+    for key, value in fm.items():
+        if key not in allowed:
+            errors.append(f"{rel}: unknown frontmatter field `{key}` (add it to check_content.py if it is intended)")
+        if value and value[0] not in "\"'[" and (value[0] in "@`%&*!|>{}#,?" or ": " in value or " #" in value):
+            errors.append(f"{rel}: quote the `{key}` value (it isn't a valid plain YAML scalar)")
 
 
 def skills_list(text):
@@ -47,6 +59,7 @@ for skill_md in sorted((PLUGIN / "skills").glob("*/SKILL.md")):
     rel = skill_md.relative_to(ROOT)
     text = skill_md.read_text(encoding="utf-8")
     fm = frontmatter(text)
+    check_fields(rel, fm, SKILL_FIELDS)
     if fm.get("name") != skill_md.parent.name:
         errors.append(f"{rel}: frontmatter name must equal the directory name")
     if "model" in fm:
@@ -71,6 +84,7 @@ for agent in sorted((PLUGIN / "agents").glob("*.md")):
     text = agent.read_text(encoding="utf-8")
     fm = frontmatter(text)
     agent_tools[agent.stem] = {t.strip() for t in fm.get("tools", "").split(",")}
+    check_fields(rel, fm, AGENT_FIELDS)
     for banned in ("model", "permissionMode", "memory"):
         if banned in fm:
             errors.append(f"{rel}: remove `{banned}` (see CLAUDE.md)")

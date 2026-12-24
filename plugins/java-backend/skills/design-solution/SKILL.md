@@ -2,7 +2,7 @@
 name: design-solution
 description: Design a Spring Boot feature or data model end to end (consistency, transactions, schema and indexes, API) and produce an actionable implementation plan. Use when the user asks for a technical design or implementation strategy.
 argument-hint: "[requirement-description]"
-allowed-tools: Read, Grep, Glob, Bash
+allowed-tools: Read, Grep, Glob
 ---
 
 # Design Solution
@@ -14,14 +14,14 @@ As a senior Spring Boot engineer, analyze the requirement and produce a complete
 ## Analysis workflow
 
 ### Step 0: Detect the stack
-Read `pom.xml` or `build.gradle(.kts)` and `application.yml` / `application.properties`: Spring Boot version, Java release, persistence (Spring Data JPA/Hibernate), database (MySQL or PostgreSQL) and its version where visible. Design for what the project actually uses.
+Read the code the feature touches first: the entities, services, and migrations it extends, and the patterns the project already uses for the same kind of problem. Then read `pom.xml` or `build.gradle(.kts)` and `application.yml` / `application.properties`: Spring Boot version, Java release, persistence (Spring Data JPA/Hibernate), database (MySQL or PostgreSQL) and its version where visible. Design for what the project actually uses. For a new project, design for Spring Boot 4 and Java 21 or later, and say so.
 
 ### Step 1: Understand the requirement
 - Business goal, users, inputs and outputs
 - Non-functional requirements with real numbers: peak requests per second, data volume and growth, latency targets, availability
 
 ### Step 2: Clarify ambiguities
-Ask before designing:
+Ask the user (with the `AskUserQuestion` tool where available) only what the code can't answer and what would change the design, all in one round, with a recommended option for each. For the rest, choose a sensible default and list it as an assumption. Typical questions:
 - Edge cases and failure scenarios
 - Existing code to integrate with
 - Consistency expectations: what must never happen (double charge, oversell), and what may be briefly stale
@@ -55,7 +55,7 @@ An actionable todo list in phases, including the tests that prove the concurrenc
 
 ## Output format
 
-Write the design in the user's language. Keep code, SQL, and identifiers as-is.
+Write the design in the user's language. Keep code, SQL, and identifiers as-is. Scale it to the feature: a small change needs the approach, the consistency table, and the plan. Omit every section that has nothing specific to say.
 
 ```markdown
 ## Requirement
@@ -63,8 +63,8 @@ Write the design in the user's language. Keep code, SQL, and identifiers as-is.
 ### Summary
 [The requirement in your own words, to confirm understanding]
 
-### Clarifying questions
-1. [question]
+### Answers and assumptions
+1. [what the user decided, or what you assumed and how the design changes if it is wrong]
 
 ---
 
@@ -122,15 +122,8 @@ Write the design in the user's language. Keep code, SQL, and identifiers as-is.
 ### Edge cases
 1. [edge case and handling]
 
-### Performance
-### Security
-
----
-
-## Rough effort
-
-| Phase | Relative size (S/M/L) | Notes |
-|-------|-----------------------|-------|
+### Performance and security
+[Only what is specific to this design]
 ```
 
 ## When to Apply
@@ -149,7 +142,7 @@ Write the design in the user's language. Keep code, SQL, and identifiers as-is.
 - **Use real numbers for load and volume**: "large" means nothing; "about 100k requests per day, 5M rows growing 10% per month" can drive a design.
 - **A cache is not a fix by default**: confirm whether the bottleneck is the database or application logic first.
 - **Every todo item must be buildable**: name the class, table, or endpoint; "implement business logic" is not a task.
-- **Don't invent effort estimates in days**: without team context, give relative sizes and say what drives them.
+- **Designing past the project's own conventions**: when the codebase already has an outbox, a retry helper, or a paging style, extend it instead of introducing a second one.
 
 ## Reference files
 

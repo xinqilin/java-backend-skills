@@ -43,15 +43,21 @@ Expression indexes (`lower(email)`), partial indexes (`WHERE status = 'PENDING'`
 ## Schema changes on live tables
 
 ```sql
+-- Plain DDL: fail fast instead of queueing every later query behind the pending lock
 SET lock_timeout = '3s';                                 -- default 0 = wait forever
+ALTER TABLE orders ADD COLUMN note text;
+
+-- Concurrent build: no short timeout; check pg_stat_activity for long transactions first
+SET lock_timeout = 0;
 CREATE INDEX CONCURRENTLY idx_orders_customer ON orders (customer_id);
 ```
 
 - A plain `CREATE INDEX` blocks writes, but not reads, until it finishes. `CONCURRENTLY` avoids that, at the cost of a slower build.
-- `CREATE INDEX CONCURRENTLY` cannot run inside a transaction block. With Flyway, mark that script non-transactional (`executeInTransaction=false` in its script configuration).
-- If a concurrent build fails (a deadlock, or a uniqueness violation), it leaves an `INVALID` index behind. That index is ignored by queries but still slows writes. Drop it and retry.
+- `CREATE INDEX CONCURRENTLY` cannot run inside a transaction block. With Flyway, mark that script non-transactional (`executeInTransaction=false` in its script configuration) and set `spring.flyway.postgresql.transactional-lock=false`. Flyway's default advisory lock keeps a transaction open on another connection, and `CONCURRENTLY` waits for it.
+- A concurrent build waits for transactions that started before it, and `lock_timeout` applies to those waits. With a short limit, one older transaction that outlives it fails the build.
+- If a concurrent build fails (a lock timeout, a deadlock, or a uniqueness violation), it leaves an `INVALID` index behind. That index is ignored by queries but still slows writes. Drop it and retry.
 - `ALTER TABLE ... ADD COLUMN` with a non-volatile `DEFAULT` stores the default in the catalog and doesn't rewrite the table, even on large tables.
-- `lock_timeout` aborts any statement that waits longer than the limit for a lock, and applies to each lock acquisition separately. Set it for migrations, so DDL stuck behind a long-running transaction fails fast and can be retried, instead of waiting indefinitely while holding its place in line.
+- `lock_timeout` aborts any statement that waits longer than the limit for a lock, and applies to each lock acquisition separately. Set it for migrations with plain DDL, so a statement stuck behind a long-running transaction fails fast and can be retried, instead of waiting indefinitely while holding its place in line.
 
 ## Sources
 
@@ -62,8 +68,10 @@ CREATE INDEX CONCURRENTLY idx_orders_customer ON orders (customer_id);
 - PostgreSQL 19, Combining Multiple Indexes: https://www.postgresql.org/docs/19/indexes-bitmap-scans.html
 - PostgreSQL 19, Index-Only Scans and Covering Indexes: https://www.postgresql.org/docs/19/indexes-index-only-scans.html
 - PostgreSQL 19, CREATE INDEX (`CONCURRENTLY`, invalid indexes): https://www.postgresql.org/docs/19/sql-createindex.html
+- PostgreSQL 19 source, `lock.c` and `indexcmds.c` (a concurrent build waits for older transactions through the lock manager, where `lock_timeout` applies): https://github.com/postgres/postgres/tree/REL_19_STABLE/src/backend
 - PostgreSQL 19, ALTER TABLE (`ADD COLUMN` with defaults): https://www.postgresql.org/docs/19/sql-altertable.html
 - PostgreSQL 19, Client Connection Defaults (`lock_timeout`): https://www.postgresql.org/docs/19/runtime-config-client.html
+- Flyway, PostgreSQL transactional lock setting (set to `false` for `CREATE INDEX CONCURRENTLY`): https://documentation.red-gate.com/fd/flyway-postgresql-transactional-lock-setting-277579114.html
 - PostgreSQL 19, REPACK (`CONCURRENTLY`, locks, restrictions): https://www.postgresql.org/docs/19/sql-repack.html
 - PostgreSQL 19, Routine Vacuuming (space returned to the operating system): https://www.postgresql.org/docs/19/routine-vacuuming.html
 - PostgreSQL 19, Range Types (exclusion constraints with `btree_gist`): https://www.postgresql.org/docs/19/rangetypes.html

@@ -72,7 +72,7 @@ When the conflicting rows may not exist yet (double booking: "no reservation ove
 | PostgreSQL | Deadlock | SQLSTATE 40P01 `deadlock_detected` |
 | PostgreSQL | Unique or exclusion violation, when the transaction picked a conflicting value after reading | 23505 `unique_violation`, 23P01 `exclusion_violation` |
 | MySQL | Deadlock (InnoDB rolls the transaction back) | Error 1213 `ER_LOCK_DEADLOCK`, SQLSTATE 40001 |
-| MySQL | Lock wait timeout (`innodb_lock_wait_timeout`, default 50 s) | Error 1205 |
+| MySQL | Lock wait timeout (`innodb_lock_wait_timeout`, default 50 s). Only the statement is rolled back by default (`innodb_rollback_on_timeout=OFF`): roll back the transaction yourself before retrying | Error 1205 |
 
 PostgreSQL's documentation also advises treating data read inside a SERIALIZABLE transaction as valid only after that transaction commits.
 
@@ -81,6 +81,7 @@ PostgreSQL's documentation also advises treating data read inside a SERIALIZABLE
 - MySQL 9.7 Reference Manual, Transaction Isolation Levels: https://dev.mysql.com/doc/refman/9.7/en/innodb-transaction-isolation-levels.html
 - MySQL 9.7, Consistent Nonlocking Reads: https://dev.mysql.com/doc/refman/9.7/en/innodb-consistent-read.html
 - MySQL 9.7, InnoDB Startup Options and System Variables (`innodb_lock_wait_timeout`): https://dev.mysql.com/doc/refman/9.7/en/innodb-parameters.html
+- MySQL 9.7, InnoDB Error Handling (a lock wait timeout rolls back the statement, a deadlock the transaction): https://dev.mysql.com/doc/refman/9.7/en/innodb-error-handling.html
 - MySQL 9.7 Server Error Reference: https://dev.mysql.com/doc/mysql-errors/9.7/en/server-error-reference.html
 - PostgreSQL 19, Transaction Isolation: https://www.postgresql.org/docs/19/transaction-iso.html
 - PostgreSQL 19, Serialization Failure Handling: https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html

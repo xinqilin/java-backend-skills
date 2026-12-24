@@ -1,6 +1,6 @@
 ---
 name: sql-performance
-description: MySQL and PostgreSQL query performance for Spring Boot apps (index design, execution plans, query patterns, online schema changes, connection pool sizing). Use when reviewing database access code, designing indexes, or reading EXPLAIN output.
+description: "@Query and derived repository methods, @Lock queries, SQL strings, CREATE INDEX migrations, and EXPLAIN output on MySQL and PostgreSQL: index design, execution plans, keyset paging, locking reads without an index, online DDL, HikariCP pool size. Use when code adds or changes a query or an index, a query is slow, or the connection pool runs out."
 user-invocable: false
 allowed-tools: Read, Grep, Glob
 ---
@@ -41,7 +41,7 @@ Both databases use B-tree indexes by default, and the same rules apply:
 1. **Equality columns first, then one range or sort column.** In PostgreSQL's words, equality constraints on the leading columns plus an inequality on the first column without an equality limit the scanned part of the index; constraints on columns further right are only checked inside it.
 2. **Leftmost prefix**: an index on `(a, b, c)` serves `a`, `a, b`, and `a, b, c`, but not `b` alone; a range on `b` ends the usable prefix. `LIKE 'x%'` is a range, `LIKE '%x'` can't seek. Skip scans (PostgreSQL 18+; MySQL only when the query reads nothing but index columns) rescue some cases; don't design for them.
 3. **Sort through the index**: `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` wants `(customer_id, created_at)`. The database then reads 20 index entries instead of sorting every match.
-4. **Covering**: when the index holds every column the query needs, the table isn't read. In InnoDB, every secondary index already contains the primary key. In PostgreSQL, use `INCLUDE (...)`; index-only scans also depend on the visibility map, which `VACUUM` maintains.
+4. **Covering**: when the index holds every column the query needs, the table isn't read. In InnoDB, every secondary index already contains the primary key. In PostgreSQL, add the columns to the key or as `INCLUDE (...)` payload; index-only scans also depend on the visibility map, which `VACUUM` maintains.
 5. **Selectivity is not the ordering rule.** Order columns by how the query constrains them (equality before range), not by distinct-value counts. A low-cardinality column alone rarely makes a useful index, but it is fine as an equality prefix. In PostgreSQL, a partial index (`WHERE status = 'PENDING'`) is often better.
 6. **Every index costs writes and memory.** Remove unused and redundant indexes. In MySQL, make an index `INVISIBLE` first to test dropping it safely.
 7. **Each row found through a secondary index costs a lookup back to the table** (the InnoDB clustered index by primary key, or the PostgreSQL heap), usually a random read. That is why the optimizer scans the table instead when a predicate matches a large share of rows, and why covering a hot, narrow query (a projection, not an entity) pays off. MySQL softens it with Index Condition Pushdown and Multi-Range Read.
@@ -54,7 +54,7 @@ Details: `references/index-design.md`; lookups, covering, and locking: `referenc
 
 - No functions or arithmetic on the indexed column (`YEAR(created_at) = 2024`): rewrite as a range, or index the expression (MySQL functional key parts, PostgreSQL expression indexes).
 - Match types: in MySQL, comparing a **string column with a number** (`WHERE varchar_col = 123`) cannot use the index on that column.
-- Use keyset pagination (`WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT 20`) instead of large `OFFSET`s.
+- Use keyset pagination instead of large `OFFSET`s, in the form the database can seek with. **PostgreSQL**: the row value, `(created_at, id) < (?, ?)`; it applies the `OR` form only as a filter. **MySQL**: the expanded `created_at < ? OR (created_at = ? AND id < ?)`; after an equality such as `customer_id = ?`, it can't use the row value to narrow the index range. Spring Data's `Window` / `ScrollPosition.keyset()` always generates the `OR` form.
 - `NOT IN (subquery)` returns no rows when the subquery yields a `NULL`; use `NOT EXISTS`.
 - `OR` across different columns isn't automatically bad: MySQL can use Index Merge and PostgreSQL can combine indexes with bitmap scans. Check the plan before rewriting it into `UNION`.
 
@@ -63,8 +63,8 @@ Details: `references/query-patterns.md`.
 ## Step 5: Change schemas without outages
 
 - **MySQL**: adding a secondary index is in-place and permits concurrent DML. Many column changes are `INSTANT`, but changing a column's data type copies the table and blocks DML. Every online DDL still needs a brief exclusive **metadata lock**: a long-running transaction on the table blocks the DDL, and the waiting DDL then blocks every later query on that table.
-- **PostgreSQL**: plain `CREATE INDEX` blocks writes until it finishes. `CREATE INDEX CONCURRENTLY` doesn't, but it can't run inside a transaction block, and a failed build leaves an `INVALID` index behind that must be dropped. `ADD COLUMN` with a non-volatile default doesn't rewrite the table. Set `lock_timeout` for migrations.
-- Flyway runs each migration in a transaction by default (`spring.flyway.execute-in-transaction=true`) and uses a transactional advisory lock on PostgreSQL. For a script containing `CREATE INDEX CONCURRENTLY`, set `executeInTransaction=false` in that script's configuration file, and if the lock gets in the way, set `spring.flyway.postgresql.transactional-lock=false`.
+- **PostgreSQL**: plain `CREATE INDEX` blocks writes until it finishes. `CREATE INDEX CONCURRENTLY` doesn't, but it can't run inside a transaction block, and a failed build leaves an `INVALID` index behind that must be dropped. `ADD COLUMN` with a non-volatile default doesn't rewrite the table. Set a short `lock_timeout` for plain DDL, but not for a `CONCURRENTLY` build: that one waits for older transactions by design, and a timeout there is one of the ways to end up with the `INVALID` index.
+- Flyway runs each migration in a transaction by default (`spring.flyway.execute-in-transaction=true`) and uses a transactional advisory lock on PostgreSQL. For a script containing `CREATE INDEX CONCURRENTLY`, set `executeInTransaction=false` in that script's configuration file **and** `spring.flyway.postgresql.transactional-lock=false`: otherwise the build waits for the transaction in which Flyway itself holds the lock.
 
 ## Step 6: Size the connection pool
 
@@ -85,11 +85,11 @@ A small pool with threads waiting for it beats a large pool that overloads the d
 
 - **"Most selective column first" is a myth for composite indexes**: put equality columns first and the range or sort column last.
 - **The type-conversion trap runs one way in MySQL**: `varchar_col = 123` can't use the index, while `int_col = '123'` can, because MySQL converts the constant.
-- **MySQL materializes a CTE once per query**: even when the query references it several times. PostgreSQL inlines a non-recursive, side-effect-free CTE that is referenced once, and materializes it otherwise (override with `MATERIALIZED` / `NOT MATERIALIZED`).
+- **A CTE isn't an optimization fence in MySQL**: it merges the CTE into the outer query when it can, and materializes it at most once otherwise, however often the query references it. PostgreSQL inlines a non-recursive, side-effect-free CTE that is referenced once, and materializes it otherwise (override with `MATERIALIZED` / `NOT MATERIALIZED`).
 - **`COUNT(*)` vs `COUNT(1)`**: no difference in InnoDB; don't spend review comments on it.
 - **`EXPLAIN` row counts are estimates**: confirm with `EXPLAIN ANALYZE` before concluding.
 - **Expecting `type` / `Extra` columns from MySQL 9.7**: plain `EXPLAIN` prints a tree there. Read the tree, or ask for `FORMAT=TRADITIONAL`; don't ask the user to rerun because the columns are missing.
-- **Index advice from MySQL doesn't transfer verbatim**: the clustered primary key, the implicit primary key in every secondary index, and `Using index` are InnoDB concepts. PostgreSQL tables are heaps, and covering needs `INCLUDE` plus a well-vacuumed visibility map.
+- **Index advice from MySQL doesn't transfer verbatim**: the clustered primary key, the implicit primary key in every secondary index, and `Using index` are InnoDB concepts. PostgreSQL tables are heaps, and index-only scans need a well-vacuumed visibility map.
 - **Never `CREATE INDEX` on a busy PostgreSQL table without `CONCURRENTLY`**: it blocks all writes until it finishes.
 - **Don't invent numbers**: never predict "98% faster" or "10% slower writes"; state what to measure and how.
 - **Recommending one index per query**: list the table's other access paths first. One composite index often serves several of them through its leftmost prefix, and each extra index costs every write.

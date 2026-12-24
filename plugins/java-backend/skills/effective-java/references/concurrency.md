@@ -80,7 +80,7 @@ class InvoiceOnOrderPlaced {
 ```
 
 - `@TransactionalEventListener` defaults to the `AFTER_COMMIT` phase. The task starts only if the order committed, and its own transaction can read the order.
-- Without `@Async`, the listener runs on the committing thread, where the finished transaction's resources are still bound. A `@Transactional` (`REQUIRED`) call there joins that transaction, and its writes are never committed. Use `REQUIRES_NEW` there, as the Javadoc of `TransactionSynchronization.afterCommit` advises, or make the listener `@Async`.
+- Without `@Async`, the listener runs on the committing thread, where the finished transaction's resources are still bound. A `@Transactional` (`REQUIRED`) call there joins that transaction, and its writes are never committed. Use `REQUIRES_NEW` there, as the Javadoc of `TransactionSynchronization.afterCommit` advises, or make the listener `@Async`. On the listener method itself, Spring accepts only `REQUIRES_NEW` or `NOT_SUPPORTED`: a plain `@Transactional` next to `@TransactionalEventListener` fails at startup.
 - `@Async` and transaction events live in memory only. If the process stops between the commit and the task, the work is lost. Use an outbox for work that must happen (`java-backend:transactions-consistency`).
 - `@Async`, like `@Transactional`, works through the proxy. Calling an `@Async` method from the same class runs it synchronously on the caller's thread.
 

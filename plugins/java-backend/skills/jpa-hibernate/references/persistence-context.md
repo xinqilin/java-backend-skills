@@ -11,6 +11,7 @@ public void rename(long id, String name) {
 ```
 
 - Within one persistence context, Hibernate guarantees one Java instance per database row, so two lookups of the same id return the same object.
+- The `UPDATE` sets every updatable column, not only the changed ones. Two transactions that change *different* fields of the same row can therefore undo each other: the later flush writes back the stale values it loaded for the rest. `@DynamicUpdate` (`org.hibernate.annotations`) generates the statement from the dirty attributes instead, at the cost of some statement reuse and batching. It isn't a guard for the same field; that still needs one from `java-backend:transactions-consistency`.
 - Dirty checking compares each managed entity with a snapshot taken at load time. Loading thousands of entities costs memory and CPU even if nothing changes, which is why read paths should use `readOnly = true` or projections.
 
 ## What `@Transactional(readOnly = true)` actually does with JPA
@@ -18,7 +19,7 @@ public void rename(long id, String name) {
 Read from Spring Framework 7.0.9's `HibernateJpaDialect` and `DataSourceUtils`:
 
 1. The Hibernate flush mode is set to `MANUAL`, so pending changes are not flushed.
-2. For the usual transaction-scoped `EntityManager`, the session is set to default read-only, so loaded entities keep no dirty-checking snapshots.
+2. For the usual transaction-scoped `EntityManager`, the session is set to default read-only, so loaded entities keep no dirty-checking snapshots. With Open Session in View (on by default), the `EntityManager` is opened before the transaction, and this step is skipped.
 3. The JDBC connection gets `setReadOnly(true)` and is reset afterwards. Spring's `HibernateJpaVendorAdapter` switches Hibernate to the `DELAYED_ACQUISITION_AND_HOLD` connection mode so this connection preparation can happen.
 
 Whether the database rejects writes on such a connection depends on the JDBC driver and database. Treat `readOnly` as an optimization and a routing signal, not as a security boundary.
@@ -47,13 +48,13 @@ OrderLine line = new OrderLine(orderRepository.getReferenceById(orderId), sku, q
 ## Bulk updates bypass the persistence context
 
 ```java
-@Modifying(clearAutomatically = true)
+@Modifying(flushAutomatically = true, clearAutomatically = true)
 @Query("update Order o set o.status = :to where o.status = :from")
 int bulkUpdateStatus(@Param("from") OrderStatus from, @Param("to") OrderStatus to);
 ```
 
 - JPQL bulk updates and native statements write directly to the database. Entities already loaded in the same transaction keep their old state.
-- `clearAutomatically = true` clears the persistence context afterwards, discarding unflushed changes too. `flushAutomatically = true` flushes pending changes before the bulk statement runs.
+- `clearAutomatically = true` clears the persistence context afterwards, discarding unflushed changes too: Hibernate auto-flushes only the tables the bulk query touches, so a pending change to any other entity is lost without an error. Always pair it with `flushAutomatically = true`, which flushes everything before the statement runs.
 - A bulk update does not touch the `@Version` column, so it doesn't participate in optimistic locking. Hibernate's HQL-only `update versioned ...` increments it; plain JPQL cannot.
 
 ## Large batch jobs
@@ -103,5 +104,5 @@ Use these in tests, for example to assert the number of statements an endpoint i
 - Spring Data JPA, Persisting Entities (entity state detection): https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html
 - Spring Data JPA, Modifying queries: https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html
 - Spring Framework 7.1.0 source, `HibernateJpaDialect`, `HibernateJpaVendorAdapter`, `DataSourceUtils`: https://github.com/spring-projects/spring-framework/tree/v7.1.0
-- Hibernate ORM 7.4 User Guide (persistence context, batching, "Implementing equals() and hashCode()"): https://docs.hibernate.org/orm/7.4/userguide/html_single/
+- Hibernate ORM 7.4 User Guide (persistence context, default update statements and `@DynamicUpdate`, batching, "Implementing equals() and hashCode()"): https://docs.hibernate.org/orm/7.4/userguide/html_single/
 - Hibernate ORM 7.4.5 source, `JdbcBindingLogging` (`org.hibernate.orm.jdbc.bind`): https://github.com/hibernate/hibernate-orm/blob/7.4.5/hibernate-core/src/main/java/org/hibernate/type/descriptor/JdbcBindingLogging.java

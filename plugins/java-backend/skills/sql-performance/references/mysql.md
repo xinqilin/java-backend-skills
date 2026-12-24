@@ -65,9 +65,9 @@ Columns of `EXPLAIN FORMAT=TRADITIONAL` that matter most:
 | Add a column | Yes* | Yes | No* | Yes* |
 | Drop a column | Yes* | Yes | Yes | Yes |
 | Change a column's data type | No | No | Yes | **No** |
-| Extend a `VARCHAR` size | No | Yes | No | Yes |
+| Extend a `VARCHAR` size | No | Yes* | No | Yes* |
 
-`*` means conditions apply (see the MySQL manual's tables). State the algorithm and lock explicitly, so MySQL fails fast instead of silently falling back to a blocking copy:
+`*` means conditions apply (see the MySQL manual's tables). Extending a `VARCHAR` is in place only while the length prefix stays the same size: crossing 255 **bytes** needs `ALGORITHM=COPY`, which blocks writes. With `utf8mb4` that is the step from 63 to 64 characters, so `VARCHAR(50)` → `VARCHAR(100)` copies the table. State the algorithm and lock explicitly, so MySQL fails fast instead of silently falling back to a blocking copy:
 
 ```sql
 ALTER TABLE orders ADD INDEX idx_orders_customer_created (customer_id, created_at), ALGORITHM=INPLACE, LOCK=NONE;

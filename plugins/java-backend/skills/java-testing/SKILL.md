@@ -1,6 +1,6 @@
 ---
 name: java-testing
-description: How to write and judge JUnit tests for Spring Boot 3.x/4.x services on Spring Data JPA with MySQL or PostgreSQL (real-behavior tests, test slices, @MockitoBean, MockMvcTester, Testcontainers, concurrency tests). Use when writing or reviewing tests.
+description: "@SpringBootTest, @WebMvcTest, @DataJpaTest, @MockitoBean, MockMvcTester, and Testcontainers tests for Spring Boot 3.x/4.x services on MySQL or PostgreSQL: which test type proves which behavior, imports that match the Boot version, concurrency tests. Use when writing, fixing, or reviewing JUnit tests."
 user-invocable: false
 allowed-tools: Read, Grep, Glob
 ---
@@ -41,6 +41,9 @@ Detect the version first (`java-backend:spring-boot-baseline`). Generated code m
 | Testcontainers | 2.x: `org.testcontainers.postgresql.PostgreSQLContainer`, `org.testcontainers.mysql.MySQLContainer` (not generic) | 1.x: `org.testcontainers.containers.PostgreSQLContainer<?>` |
 | HTTP client against a running server | `RestTestClient` (`org.springframework.test.web.servlet.client`), enabled with `@AutoConfigureRestTestClient` (`org.springframework.boot.resttestclient.autoconfigure`). `TestRestTemplate` needs `@AutoConfigureTestRestTemplate` and is deprecated in 4.2 | `TestRestTemplate`, injected by `@SpringBootTest(webEnvironment = RANDOM_PORT)` |
 | JUnit | Jupiter 6 (same `org.junit.jupiter.api` packages) | Jupiter 5 |
+| JSON in tests | Inject `tools.jackson.databind.json.JsonMapper` | Inject `com.fasterxml.jackson.databind.ObjectMapper` |
+
+On Boot 4, properties of classes are written alphabetically and a missing primitive in a request record is a 400 (`java-backend:spring-boot-baseline`, Jackson 3). Compare JSON by content, with `bodyJson()` or `JSONAssert`, never as a string.
 
 ## Testcontainers and the test database
 

@@ -7,11 +7,12 @@ An HTTP API outlives the code behind it. The decisions here are the ones that ar
 | | Offset pages (`Pageable`, `Page`) | Cursor (keyset) |
 |---|---|---|
 | Fits | UIs that jump to page N, small or filtered result sets | Feeds, infinite scroll, exports, sync jobs, large tables |
-| Database cost | Reads and discards every skipped row; `Page` adds a count query | Reads only the next rows, if an index matches the sort |
+| Database cost | Reads and discards every skipped row; `Page` adds a count query | Reads only the next rows, if an index matches the sort and the predicate suits the database (below) |
 | Under concurrent inserts | Rows shift between pages: duplicates and gaps | Stable |
 | Spring Data | `Page<T>` / `Slice<T>` with `Pageable` | `Window<T>` with `ScrollPosition.keyset()` |
 
 - Bound the page size. Spring Data accepts up to `spring.data.web.pageable.max-page-size` (default 2000); lower it to what the endpoint can serve.
+- For a sort on several columns, Spring Data generates `created_at < ? OR (created_at = ? AND id < ?)`. MySQL can turn that into index ranges. PostgreSQL applies it as a filter, so a deep position still reads every skipped row: on PostgreSQL, write a native or JPQL query with the row value `(created_at, id) < (?, ?)`, or add the redundant bound `created_at <= ?`. Scrolling by the unique id alone is fine on both.
 - Keyset scrolling needs a stable sort whose properties are non-null; end it with the id so it is unique, and give it a matching index (`java-backend:sql-performance` → `query-patterns.md`). Hand the position to clients as an opaque cursor, not as raw column values they will start to depend on.
 - Don't serialize `Page` directly: Spring Data warns that `PageImpl`'s JSON isn't a stable contract. Return `PagedModel` (`org.springframework.data.web`), or set `spring.data.web.pageable.serialization-mode=via-dto` (Boot's default is `direct`).
 - Allow-list client-controlled sort properties (`sql-performance` → `access-patterns.md`).
@@ -29,11 +30,11 @@ An HTTP API outlives the code behind it. The decisions here are the ones that ar
 
 ## Idempotent writes
 
-- `PUT` to a client-chosen id is idempotent by itself. For `POST`, accept an `Idempotency-Key` header. Store the key with the result under a unique constraint, in the same transaction as the effect (`java-backend:transactions-consistency` → `distributed-data.md`), and replay the stored response on repeats.
+- `PUT` to a client-chosen id is idempotent by itself. For `POST`, accept an `Idempotency-Key` header. Store the key with the result, unique per caller and operation, in the same transaction as the effect (`java-backend:transactions-consistency` → `distributed-data.md`), and replay the stored response on repeats.
 - The IETF draft for the header (draft-ietf-httpapi-idempotency-key-header-09, not yet an RFC) suggests these responses:
   - 400 when the key is missing on an operation that requires it.
   - 422 when a key is reused with a different payload; compare a fingerprint of the request.
-  - 409 when a retry arrives while the first request is still being processed.
+  - 409 when a retry arrives while the first request is still being processed. This needs an in-progress row committed before the work starts. With the key in the same transaction as the effect, the retry waits on the unique index instead and then replays; that is simpler and fine for short, database-only work.
 - Document how long keys are kept; a retry after expiry is a new request.
 
 ## Say what consistency the API gives
@@ -43,6 +44,7 @@ An HTTP API outlives the code behind it. The decisions here are the ones that ar
 ## Sources
 
 - Spring Data Commons reference, Web support (`PagedModel`, `VIA_DTO`, `PageImpl` serialization warning): https://docs.spring.io/spring-data/commons/reference/repositories/core-extensions.html
+- Spring Data JPA 4.2.0 source, `KeysetScrollDelegate` (the generated `OR` predicate): https://github.com/spring-projects/spring-data-jpa/blob/4.2.0/spring-data-jpa/src/main/java/org/springframework/data/jpa/repository/query/KeysetScrollDelegate.java
 - Spring Data Commons reference, Scrolling (`Window`, keyset positions, non-null sort properties): https://docs.spring.io/spring-data/commons/reference/repositories/scrolling.html
 - Spring Boot 4.2 application properties (`spring.data.web.pageable.max-page-size`, `serialization-mode`, `spring.mvc.problemdetails.enabled`, `spring.mvc.apiversion.*`): https://docs.spring.io/spring-boot/4.2/appendix/application-properties/index.html
 - Spring Boot 4.2 reference, Servlet Web Applications (Problem Details): https://docs.spring.io/spring-boot/4.2/reference/web/servlet.html

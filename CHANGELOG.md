@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.4.0
+
+Tuned against Claude Opus 5.6 on Java 21+ and Spring Boot 4.
+
+### Added
+
+- `spring-boot-baseline`: what changes in behavior from Jackson 2 (Boot 3) to Jackson 3 (Boot 4), measured with the auto-configured mappers of Boot 3.5.8 and 4.2.0. A missing primitive becomes a 400, enums use `toString()`, class properties are sorted, exceptions are unchecked, databind annotations with the old import are ignored, and `spring.jackson.serialization.write-dates-as-timestamps` stops the application from starting. The new reference `jackson-3.md` has the full table, the configuration that restores each behavior, and what happens to JSON columns, Redis entries, outbox payloads, and hashes during the upgrade.
+- `spring-boot-baseline`: Java 21 as the floor, with the features that are final in 21 and the ones that aren't.
+- `transactions-consistency` and `jpa-hibernate`: check every writer of a row. Hibernate's default `UPDATE` writes all columns, so an entity change can undo an atomic update or a lock taken elsewhere. Also new: lock on the first read, `FOR NO KEY UPDATE` on PostgreSQL, foreign-key and gap-lock deadlocks, insert-if-absent per database, and why a "redundant" `save()` can be needed.
+- `backend-architecture`: how to add constraints to large tables online.
+- Eight eval cases. `dirty-checking-overwrites-counter`, `lock-after-load`, `save-publishes-event`, and `boot4-jackson-defaults` are part of the first results on Opus 5.6 in the README: mean Δ -0.02 over nineteen cases, because the model answers nearly every run correctly without the plugin. `boot4-json-column-removed-field`, `boot4-redis-typeless-cache`, `boot4-old-jackson-keys`, and `boot4-flyway-concurrent-index` have not been run yet.
+- `check_content.py` rejects unknown frontmatter fields and unquoted values that aren't valid YAML.
+
+### Changed
+
+- `code-review`, `review-pr`, and `review-test` share one report format: a verdict, findings numbered across sections (so you can answer "fix 1 and 3"), each with its failure scenario, and a list of code that looks wrong but isn't. The maintainability score and the strengths section are gone.
+- The three agents describe how to review (follow the data, check writers in pairs, walk each failure) instead of repeating the checklists of the skills. They no longer set `maxTurns`, which could cut off a large review.
+- `review-pr` reads files from the PR's head instead of the working tree, takes earlier review comments into account, and never switches your branch.
+- `review-indexes` and `optimize-query` run in the background and can't ask questions, so they now state their assumptions and list the missing input with the command that produces it.
+- `design-solution` asks only what would change the design, in one round, and leaves out sections with nothing to say.
+- No skill except `write-test` pre-approves commands beyond read-only `gh` calls.
+
+### Fixed
+
+- The descriptions of `transactions-consistency` and `backend-architecture` were not valid YAML (they started with `@`).
+- Corrections after a check against vendor documentation and source, among them: keyset paging needs a different form on PostgreSQL (row value) and MySQL (expanded `OR`), a short `lock_timeout` must not be set for `CREATE INDEX CONCURRENTLY`, `CONCURRENTLY` needs Flyway's transactional lock turned off, an idempotency key is unique per caller, and `code-review` no longer flags a collection fetch join with paging on Hibernate 7.4.
+- The `write-test-boot4` and `retryable-charge` graders failed correct answers.
+
 ## 2.3.0
 
 ### Added

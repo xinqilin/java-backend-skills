@@ -15,16 +15,27 @@ Split a breaking change into steps that are each compatible with the version bef
 
 | Change | Steps |
 |---|---|
-| Add a required column | Add it nullable or with a default → deploy code that writes it → backfill → add `NOT NULL` |
-| Rename a column | Add the new column → write both, read the old → backfill → read the new → stop writing the old → drop the old |
+| Add a required column | Add it nullable or with a default → deploy code that writes it → backfill → add `NOT NULL` (see "Constraints on large tables") |
+| Rename a column | Add the new column → write both, read the old → backfill → read the new → make the old column nullable, then stop writing it → drop the old |
 | Change a column's type | Same as a rename, with a new column of the new type |
-| Drop a column | Remove the mapping and every read and write → drop the column in a later release |
+| Drop a column | If it is `NOT NULL` without a default, make it nullable → remove the mapping and every read and write → drop the column in a later release |
 | Add a unique or check constraint | Fix the existing data and make the code guarantee the rule → add the constraint |
 | Move data to another table | Write both → backfill → read the new → stop writing the old → drop |
 
 - In MySQL, renaming a column (same type and nullability) is an instant, metadata-only change. That makes it cheap for the database and immediately fatal for every running instance that still maps the old name.
-- Since MySQL 9.7, `INSTANT` is the default algorithm for `ADD COLUMN`.
+- The release that stops writing a column leaves it out of its `INSERT`s. A `NOT NULL` column without a default then rejects every new row, in that release and until the drop, so relax the constraint first. That also keeps a rollback safe.
+- `INSTANT` has been the default algorithm for `ADD COLUMN` since MySQL 8.0.12.
 - Flyway validates applied migrations by checksum (`spring.flyway.validate-on-migrate`, default `true`) and refuses out-of-order versions (`spring.flyway.out-of-order`, default `false`). Every step is a new migration; never edit an applied one.
+
+## Constraints on large tables
+
+A plain `ADD CONSTRAINT` or `SET NOT NULL` scans the whole table under a lock that blocks writes.
+
+| | PostgreSQL | MySQL |
+|---|---|---|
+| Check or foreign key | `ADD CONSTRAINT ... NOT VALID` (brief lock, enforced for new rows), then `VALIDATE CONSTRAINT`, which allows writes | Adding a foreign key is in place only with `foreign_key_checks=OFF`, which skips checking existing rows; otherwise it copies the table |
+| Unique | `CREATE UNIQUE INDEX CONCURRENTLY`, then `ADD CONSTRAINT ... UNIQUE USING INDEX` | `ADD UNIQUE KEY` is in place and allows concurrent DML |
+| `NOT NULL` | Validate a `CHECK (col IS NOT NULL)` as above first; `SET NOT NULL` then skips the scan | In place, but rebuilds the table |
 
 ## Backfills
 
@@ -61,4 +72,5 @@ Split a breaking change into steps that are each compatible with the version bef
 - MySQL 9.7, Partitioning Limitations Relating to Storage Engines (no foreign keys with InnoDB): https://dev.mysql.com/doc/refman/9.7/en/partitioning-limitations-storage-engines.html
 - MySQL 9.7, ALTER TABLE Partition Operations (`DROP PARTITION`): https://dev.mysql.com/doc/refman/9.7/en/alter-table-partition-operations.html
 - PostgreSQL 19, Table Partitioning (unique constraints, dropping and detaching partitions, no conversion of a regular table): https://www.postgresql.org/docs/19/ddl-partitioning.html
+- PostgreSQL 19, ALTER TABLE (`NOT VALID`, `VALIDATE CONSTRAINT`, `USING INDEX`, `SET NOT NULL` with a valid check): https://www.postgresql.org/docs/19/sql-altertable.html
 - PostgreSQL 19, DELETE (no `LIMIT`, batch pattern): https://www.postgresql.org/docs/19/sql-delete.html
